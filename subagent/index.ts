@@ -297,7 +297,8 @@ async function runSingleAgent(
 		};
 	}
 
-	const args: string[] = ["--mode", "json", "-p", "--no-session"];
+	// --no-extensions: global ask-policy extensions deny mutating ops in headless children.
+	const args: string[] = ["--mode", "json", "-p", "--no-session", "--no-extensions"];
 	const inheritsDispatchConfig = !agent.model;
 	const model = agent.model ?? dispatchDefaults.model;
 	if (model) args.push("--model", model);

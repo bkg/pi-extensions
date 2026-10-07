@@ -20,7 +20,8 @@ ln -s /path/to/plan-gate ~/.pi/agent/extensions/plan-gate
 ```
 
 Set `PLAN_GATE_DISABLED=1` to start pi with the gate off (used for subagent
-children that must run ungated).
+children that must run ungated). Subagent children are also spawned with
+`--no-extensions`, so they never load the user's globally installed packages.
 
 ## The three gates
 
