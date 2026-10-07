@@ -1,0 +1,5 @@
+node_modules/
+.pnpm-store/
+.superpowers/
+*.log
+.DS_Store
