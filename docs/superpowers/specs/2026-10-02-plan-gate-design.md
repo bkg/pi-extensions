@@ -1,8 +1,8 @@
-# Plan-Gate: Enforced Plan-First Execution for Pi
+# Plan-Gate + Subagents: Enforced Plan-First, Delegating Execution for Pi
 
 - **Date:** 2026-10-02
-- **Status:** Approved design, pending spec review
-- **Sub-project:** 1 of 3 ("better than claude/codex/opencode": capability + model intelligence)
+- **Status:** Approved design, amended 2026-10-02 (subagents promoted to MVP), pending spec re-review
+- **Sub-project:** 1 of 2 ("better than claude/codex/opencode": capability + model intelligence)
 
 ## 1. Background and problem
 
@@ -14,9 +14,10 @@ by hand — hand-holding the tool should do itself.
 Root cause classification: this is an **enforcement** problem, not an
 intelligence problem. The models can plan; nothing requires them to.
 
-Secondary dimension (future sub-projects): cost/model intelligence — once work
-is structured into plan phases, per-phase model routing and subagent
-delegation become cheap to add.
+Secondary dimension (future sub-project): cost/model intelligence via
+per-phase model routing (`jev-router.ts` base). Subagent **delegation** —
+originally deferred — is in MVP scope (§10); its per-agent model selection is
+a first taste of routing.
 
 ## 2. Design thesis
 
@@ -27,6 +28,8 @@ Make planning a **first-class artifact the agent cannot skip**:
 2. The plan status is **re-injected every turn** so it cannot silently drift.
 3. The agent may not finish until every requirement is marked met **with
    evidence** — pi itself forces a verification pass.
+4. Substantial independent work is **delegated to subagents** in isolated
+   context windows, keeping the orchestrator's context focused on the plan.
 
 We borrow proven mechanisms from pi's shipped `plan-mode` example extension
 (`tool_call` blocking, `context` injection, `turn_end` follow-ups,
@@ -48,15 +51,21 @@ self-marks (no enforcement). Ours uses a structured tool and code-level gates.
   verification passes, then defers to the user.
 - G6: Minimal TUI visibility: status widget + transcript rendering of plans.
 - G7: User override: `/plan-gate` command to inspect, disable, re-enable.
+- G8: Delegation: a `subagent` tool runs focused tasks in isolated pi
+  subprocesses with per-agent model/tool configuration; single, parallel,
+  and chain modes; bundled scout/planner/worker/reviewer agents (§10).
+- G9: Subagent children are never plan-gated (`PLAN_GATE_DISABLED=1`), and
+  the same variable is the user's global kill switch.
 
 ### Non-goals (explicitly out of scope)
 
-- Subagent delegation / orchestrator (sub-project 3; `subagent/` example is
-  the base).
 - Per-phase model routing (sub-project 2; `jev-router.ts` example is the base).
+- Worktree isolation for parallel implementation subagents — parallel mode is
+  for exploration/review agents in MVP (§10).
 - Sandboxing bash (the edit gate covers `edit`/`write`; bash could bypass the
   gate — accepted limitation, the gate exists to force planning, not to
-  contain an adversarial model).
+  contain an adversarial model). The `subagent` tool is likewise ungated
+  (§10).
 - Plan templates, multiple concurrent plans, fancy TUI components, metrics.
 
 ## 4. Pi APIs the design relies on
@@ -75,6 +84,7 @@ All verified against pi 1.0.0 docs (`docs/extensions.md`) and the shipped
 | State rebuild | `ctx.sessionManager.getBranch()` during `session_start` |
 | Widget/notify | `ctx.ui`, guarded by `ctx.mode === "tui"` |
 | User command | `pi.registerCommand("plan-gate", ...)` |
+| Subagent delegation | Child pi subprocesses: `spawn("pi", ["--mode", "json", "-p", "--no-session", ...])` with per-agent `--model` / `--thinking` / `--tools` / `--append-system-prompt`; child JSONL stdout parsed per line (pattern: shipped `subagent/` example) |
 | E2E harness | `pi --mode json "prompt" --extension <path>` — JSONL events on stdout |
 
 Handler-failure semantics that shape the code: **a throwing `tool_call`
@@ -137,15 +147,18 @@ is rejected.
   file-mutation tools (`edit`, `write`).
 - **Allow** when any of: gate disabled (`/plan-gate off`); a plan is `active`;
   exemption valid for the current user request; the call is nested
-  (`parentToolCallId` set — a parent tool such as a future subagent tool owns
-  the decision).
+  (`parentToolCallId` set — e.g. a codemode script's calls; the orchestrating
+  parent tool owns the decision). Subagent children need no allowance here:
+  they are separate pi processes the parent's gate never sees (§10).
 - **Block** otherwise with a reason that teaches the recovery:
   `"plan-gate: no active plan for this task. Call plan {op:'create', ...} to
   plan the work, or plan {op:'exempt', reason} if it is genuinely trivial
   (single-step, one file, no judgment required)."`
 - Triviality is **model-decided but code-enforced**: `before_agent_start`
   injects a short guideline (only while no plan is active) stating the
-  obligation and the two legitimate escapes. The model judges size; the gate
+  obligation and the two legitimate escapes, plus one sentence encouraging
+  delegation of substantial independent work items to `subagent` when that
+  tool is available (§10). The model judges size; the gate
   guarantees it judges explicitly. No heuristic auto-detection (brittle) and
   no default-on manual toggle (that is the hand-holding being removed).
 - Handler body wrapped in try/catch: internal error → allow the call, notify,
@@ -202,7 +215,43 @@ is rejected.
 - Extension keeps no long-lived resources; `session_shutdown` cleanup is a
   no-op beyond widget teardown and remains idempotent.
 
-## 10. Components
+## 10. Subagent delegation
+
+The second MVP extension, `/work/subagent/`, vendored from pi's shipped
+`subagent/` example (`index.ts`, `agents.ts`), adapted as follows:
+
+- **Tool:** `subagent` — delegates focused tasks to specialized agents in
+  isolated pi subprocesses (`pi --mode json -p --no-session`, per-agent
+  `--model`, `--thinking`, `--tools`, `--append-system-prompt`). Modes:
+  single (`agent` + `task`), parallel (`tasks[]`), chain (`chain[]` with a
+  `{previous}` placeholder). Per-agent model selection (e.g. scout on a
+  small/fast model, worker on a strong one) is a first taste of the routing
+  sub-project.
+- **Bundled agents:** the example's four agents (`scout`, `planner`,
+  `worker`, `reviewer`) ship inside the extension's `agents/` directory,
+  added to discovery as a lowest-precedence "bundled" source (user and
+  project agents of the same name override it). User/project agent dirs and
+  the trust model work exactly as in the example.
+- **Children are never plan-gated:** the spawn environment gains
+  `PLAN_GATE_DISABLED=1`; the plan-gate factory checks this variable and
+  starts with `enabled: false`. Subagents receive a focused, already-planned
+  task — gating them would double-plan. The same variable is the user's
+  global kill switch (G9).
+- **plan-gate integration:** the Gate 1 guideline (§6) gains one sentence
+  telling the model to delegate substantial independent work items
+  (exploration, well-scoped implementation steps) to `subagent` when the
+  tool is available, and that delegated work runs ungated in its own
+  context. Delegation does not bypass Gate 3: the orchestrator's
+  requirements still need evidence, whether the work happened in-process or
+  in a child.
+- **Accepted limitations:** parallel/chain workers share the working tree —
+  concurrent writers can clash, so MVP guidance is parallel = exploration /
+  review agents only; worktree-isolated workers are future work (§15). And
+  like `bash`, the `subagent` tool itself is not gated: a model *could*
+  delegate implementation without a plan. Accepted — the gate forces explicit
+  planning in the normal path; it is not a sandbox.
+
+## 11. Components
 
 Project root `/work/plan-gate/` (pi extension directory; loadable via
 `pi --extension /work/plan-gate`, installable into
@@ -220,10 +269,21 @@ Project root `/work/plan-gate/` (pi extension directory; loadable via
 | `test/e2e.sh` | E2E harness driving `pi --mode json --extension ... ` and asserting on the JSONL stream |
 | `package.json` | Extension metadata + dev deps (`tsx`, types) |
 
-Unit-testable logic lives in `state.ts`/`gates.ts` as pure functions; pi-facing
-files stay thin so the tests need no pi runtime.
+Second extension root `/work/subagent/` (vendored from the shipped example):
 
-## 11. UI
+| File | Responsibility |
+|---|---|
+| `index.ts` | `subagent` tool: param validation, subprocess spawn/stream, result assembly, TUI rendering |
+| `agents.ts` | Agent discovery (bundled + user + project scopes) and markdown/frontmatter parsing |
+| `agents/*.md` | Bundled scout / planner / worker / reviewer definitions |
+| `prompts/*.md` | Workflow prompt templates (scout→planner→worker etc.) |
+| `test/agents.test.ts` | Discovery/parsing unit tests (`node:test` + `tsx`) |
+| `package.json` | Extension metadata + dev deps |
+
+Unit-testable logic lives in pure modules (`state.ts`/`gates.ts`,
+`agents.ts`); pi-facing files stay thin so the tests need no pi runtime.
+
+## 12. UI
 
 - Status text (TUI only): `plan: steps 2/5 · reqs 1/4 · settle-forces 0` while
   active; hidden otherwise.
@@ -236,7 +296,7 @@ files stay thin so the tests need no pi runtime.
   Default: on. Session-scoped; persisted via entry and rebuilt on
   `session_start` like the rest of the state (§9).
 
-## 12. Error handling
+## 13. Error handling
 
 - Every event handler and `execute()` wrapped: internal error → fail open
   (allow the tool call / allow settle), `ctx.ui.notify` when UI exists, and a
@@ -247,7 +307,7 @@ files stay thin so the tests need no pi runtime.
 - Blocked tool reasons and forced-continuation messages are short and
   instructional; they are model-facing prompts, not stack traces.
 
-## 13. Testing
+## 14. Testing
 
 - **Unit (`node:test` + `tsx`, runs without pi or API keys):**
   - State machine: create/set/finish/abandon/exempt transitions, validation
@@ -268,15 +328,20 @@ files stay thin so the tests need no pi runtime.
      → requirement gets evidence → session settles.
   4. Pathological case (model refuses to verify) → exactly 2 forced
      continuations, then settle allowed + warning.
+  5. Delegation: prompt instructs delegating exploration to `scout` →
+     `subagent` tool call occurs, child exit code 0, final output returned.
+     Implementation-delegation variant: plan created, file creation delegated
+     to `worker` → file exists; child output contains no plan-gate block
+     reason (child ran ungated with `PLAN_GATE_DISABLED=1`).
   Assertions tolerate wording drift (match on tool names, op fields, and block
   reasons, not prose). If a scripted mock provider via pi's custom-provider
   API proves practical during implementation, prefer it for determinism; that
   is an implementation-time decision, not a spec requirement.
 
-## 14. Future sub-projects (not this spec)
+## 15. Future sub-projects (not this spec)
 
 - **Sub-project 2 — adaptive model routing:** virtual model router keyed off
   plan phase (explore/implement/verify), base: `jev-router.ts` example.
-- **Sub-project 3 — orchestrator/subagents:** plan steps delegated to
-  subprocess agents with per-agent models, base: `subagent/` example. Gate 1
-  already whitelists nested tool calls in anticipation.
+- **Deeper orchestration:** worktree-isolated parallel implementation
+  workers; plan steps carrying explicit `delegate: <agent>` annotations;
+  cross-plan analytics.
