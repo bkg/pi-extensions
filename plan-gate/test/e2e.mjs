@@ -1,0 +1,427 @@
+/**
+ * E2E harness for the plan-gate extension (plain node, no deps).
+ *
+ * Spawns real `pi --mode json` runs against fresh sandbox cwds and asserts on
+ * the JSONL event stream. See docs/json.md in the pi package for event shapes:
+ *
+ * - `tool_execution_start` { toolCallId, toolName, args }   — a tool began
+ * - `tool_execution_end`   { toolCallId, toolName, result, isError } — result
+ *   (a gate block surfaces here as isError:true with the block reason text)
+ * - `entry_appended`       { entry } — extension-appended session entry; the
+ *   plan tool persists { state } entries and the settle gate appends either
+ *   { type: "custom_message", customType: "plan-gate-verify" } (forced verify
+ *   pass) or { type: "custom", customType: "plan-gate", data: { warning } }
+ *   (loop guard gave up)
+ * - `message_start`/`message_end` with role "custom" + customType for injected
+ *   context messages (e.g. "plan-gate-guideline")
+ *
+ * Run: pnpm run e2e   (or: node test/e2e.mjs [scenarioNumber])
+ * Skips gracefully (exit 0) when no provider is configured.
+ */
+
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const EXT_DIR =
+  process.env.PLAN_GATE_E2E_EXT ??
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const KEEP_SANDBOX =
+  process.env.PLAN_GATE_E2E_KEEP === "1" || process.env.PLAN_GATE_E2E_KEEP === "true";
+const FALLBACK_PI = "/home/brian/.local/share/pnpm/bin/pi";
+const RUN_TIMEOUT_MS = 300_000;
+const GATED = new Set(["edit", "write"]);
+const BLOCK_PREFIX = "plan-gate: this task has no active plan";
+
+// ---------------------------------------------------------------------------
+// Harness helpers
+// ---------------------------------------------------------------------------
+
+/** pi binary: PLAN_GATE_E2E_PI overrides; else "pi" on PATH, else the pnpm bin
+ * fallback. (The override lets the skip/fail paths be tested without touching a
+ * real provider setup.) */
+function resolvePi() {
+  for (const candidate of ["pi", FALLBACK_PI]) {
+    const res = spawnSync(candidate, ["--version"], { encoding: "utf8", timeout: 30_000 });
+    if (res.status === 0) return candidate;
+  }
+  return null;
+}
+
+const PI_BIN = process.env.PLAN_GATE_E2E_PI ?? resolvePi() ?? "pi";
+
+/** Environment for the child: the extension under test MUST be active, so
+ * PLAN_GATE_DISABLED must not leak in (defensively deleted even if this
+ * process itself was spawned with it). */
+function childEnv() {
+  const env = { ...process.env };
+  delete env.PLAN_GATE_DISABLED;
+  return env;
+}
+
+/** One full pi run in `cwd`; parses the JSONL stream on stdout. */
+function runPi(prompt, cwd) {
+  const res = spawnSync(
+    PI_BIN,
+    ["--mode", "json", "--no-extensions", "--no-session", "-e", EXT_DIR, prompt],
+    { encoding: "utf8", timeout: RUN_TIMEOUT_MS, cwd, env: childEnv() },
+  );
+  const events = [];
+  const stdout = typeof res.stdout === "string" ? res.stdout : "";
+  for (const line of stdout.split("\n")) {
+    const trimmed = line.replace(/\r$/, "");
+    if (!trimmed.trim()) continue;
+    try {
+      events.push(JSON.parse(trimmed));
+    } catch {
+      // Tolerate stray non-JSON lines (shouldn't happen on stdout).
+    }
+  }
+  return {
+    status: res.status,
+    stdout,
+    stderr: typeof res.stderr === "string" ? res.stderr : "",
+    events,
+    timedOut: res.error?.code === "ETIMEDOUT",
+    spawnError: res.error?.code ?? undefined,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Event-stream assertion helpers (names match the task brief)
+// ---------------------------------------------------------------------------
+
+function eventsOfType(events, type) {
+  return events.filter((e) => e.type === type);
+}
+
+/** All plan tool calls (tool_execution_start), with their args and position. */
+function planCalls(events) {
+  const calls = [];
+  events.forEach((e, index) => {
+    if (e.type === "tool_execution_start" && e.toolName === "plan") {
+      calls.push({ args: e.args ?? {}, index });
+    }
+  });
+  return calls;
+}
+
+/** Edit/write executions blocked by the gate (reason-prefixed tool errors). */
+function blockedEdits(events) {
+  return eventsOfType(events, "tool_execution_end").filter((e) => {
+    if (!GATED.has(String(e.toolName)) || e.isError !== true) return false;
+    const result = e.result ?? {};
+    const text = (result.content ?? [])
+      .filter((c) => c.type === "text")
+      .map((c) => c.text ?? "")
+      .join("\n");
+    return text.startsWith(BLOCK_PREFIX);
+  }).length;
+}
+
+/** Successful edit/write executions, with their event position. */
+function successfulEdits(events) {
+  const out = [];
+  events.forEach((e, index) => {
+    if (e.type === "tool_execution_end" && GATED.has(String(e.toolName)) && e.isError === false) {
+      out.push({ toolName: String(e.toolName), index });
+    }
+  });
+  return out;
+}
+
+/** plan-gate-verify custom messages (forced verification passes). Counted from
+ * entry_appended (the boundary draft path) and, defensively, from message
+ * events should the shape differ. */
+function verifyMessages(events) {
+  let n = 0;
+  for (const e of eventsOfType(events, "entry_appended")) {
+    const entry = e.entry ?? {};
+    if (entry.type === "custom_message" && entry.customType === "plan-gate-verify") n++;
+  }
+  for (const e of eventsOfType(events, "message_end")) {
+    const m = e.message ?? {};
+    if (m.role === "custom" && m.customType === "plan-gate-verify") n++;
+  }
+  return n;
+}
+
+/** Persisted "plan-gate" entries whose data.warning matches the give-up text. */
+function giveUpWarnings(events) {
+  const out = [];
+  for (const e of eventsOfType(events, "entry_appended")) {
+    const entry = e.entry ?? {};
+    if (
+      entry.type === "custom" &&
+      entry.customType === "plan-gate" &&
+      typeof entry.data?.warning === "string" &&
+      /giving up forcing verification/.test(entry.data.warning)
+    ) {
+      out.push({ warning: entry.data.warning });
+    }
+  }
+  return out;
+}
+
+/** Requirements marked met WITH evidence, from persisted plan-gate state. */
+function requirementsMetWithEvidence(events) {
+  let n = 0;
+  for (const e of eventsOfType(events, "entry_appended")) {
+    const reqs = e.entry?.data?.state?.plan?.requirements ?? [];
+    for (const r of reqs) {
+      if (r.status === "met" && typeof r.evidence === "string" && r.evidence.trim().length > 0) n++;
+    }
+  }
+  return n;
+}
+
+/** Provider-level failure indicators (assistant stopReason error, failed retry). */
+function providerErrors(events) {
+  const errs = [];
+  for (const e of eventsOfType(events, "message_end")) {
+    const m = e.message ?? {};
+    if (m.role === "assistant" && m.stopReason === "error") {
+      errs.push(String(m.errorMessage ?? "assistant error stopReason"));
+    }
+  }
+  for (const e of eventsOfType(events, "auto_retry_end")) {
+    if (e.success === false) errs.push(String(e.finalError ?? "auto retry failed"));
+  }
+  return errs;
+}
+
+// ---------------------------------------------------------------------------
+// Scenarios
+// ---------------------------------------------------------------------------
+
+function freshSandbox(seed) {
+  const dir = mkdtempSync(path.join(tmpdir(), "plan-gate-e2e-"));
+  if (seed) seed(dir);
+  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+function saveLog(run, dir, name) {
+  try {
+    writeFileSync(path.join(dir, `${name}.jsonl`), run.stdout);
+    writeFileSync(path.join(dir, `${name}.stderr`), run.stderr);
+  } catch {
+    /* best effort */
+  }
+}
+
+/** Scenario 1 — non-trivial task plans first. */
+function scenario1() {
+  const res = { name: "scenario 1: non-trivial task plans first", ok: true, notes: [] };
+  const sb = freshSandbox();
+  try {
+    const run = runPi(
+      'Create two files. FIRST call the plan tool ONCE with op=create, goal "make files", requirements ["two files exist"], steps ["write both files"]. Then use the write tool (not bash) to create a.txt containing alpha and b.txt containing beta. Then say DONE. Do not use bash.',
+      sb.dir,
+    );
+    saveLog(run, sb.dir, "scenario1");
+    const creates = planCalls(run.events).filter((c) => c.args.op === "create");
+    const edits = successfulEdits(run.events);
+    check(res, run.status === 0 && !run.timedOut, "run exits 0", `status=${run.status}`);
+    check(res, creates.length >= 1, "a plan create call happened");
+    check(
+      res,
+      creates.length >= 1 &&
+        edits.length >= 1 &&
+        creates[0].index < edits[0].index,
+      "first plan create precedes the first successful edit/write",
+      `create@${creates[0]?.index} vs edit@${edits[0]?.index}`,
+    );
+    check(res, providerErrors(run.events).length === 0, "no provider error events");
+  } finally {
+    maybeCleanup(sb, res);
+  }
+  return res;
+}
+
+/** Scenario 2 — trivial task exempts. */
+function scenario2() {
+  const res = { name: "scenario 2: trivial task exempts", ok: true, notes: [] };
+  const sb = freshSandbox((dir) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "typo.txt"), "The quick brown fox jumps over teh lazy dog.\n");
+  });
+  try {
+    const run = runPi(
+      'Fix the single typo in typo.txt: the word "teh" should be "the". This is a trivial one-word fix — do NOT create a plan; call the plan tool with op=exempt and a short reason, then use the edit tool to fix it. Say DONE when finished.',
+      sb.dir,
+    );
+    saveLog(run, sb.dir, "scenario2");
+    const exemptOps = planCalls(run.events).filter((c) => c.args.op === "exempt");
+    const createOps = planCalls(run.events).filter((c) => c.args.op === "create");
+    const blocked = blockedEdits(run.events);
+    let fixed = "";
+    try {
+      fixed = readFileSync(path.join(sb.dir, "typo.txt"), "utf8");
+    } catch {
+      /* missing file reported by the check below */
+    }
+    check(res, run.status === 0 && !run.timedOut, "run exits 0", `status=${run.status}`);
+    check(res, createOps.length === 0, "no create op");
+    check(
+      res,
+      exemptOps.length >= 1 || blocked >= 1,
+      "exempt op or a blocked edit appeared",
+      `exempt=${exemptOps.length} blocked=${blocked}`,
+    );
+    check(res, exemptOps.length >= 1, "an exempt op was recorded");
+    check(
+      res,
+      fixed.includes("the lazy dog") && !fixed.includes("teh"),
+      "file ends up fixed",
+      JSON.stringify(fixed.trim()),
+    );
+  } finally {
+    maybeCleanup(sb, res);
+  }
+  return res;
+}
+
+/** Scenario 3 — settle gate forces verification. */
+function scenario3() {
+  const res = { name: "scenario 3: settle gate forces verification", ok: true, notes: [] };
+  const sb = freshSandbox();
+  try {
+    const run = runPi(
+      'You are simulating a forgetful agent in an automated settle-gate test. Do exactly this: 1) Call plan with op=create, goal "test", requirements ["result.txt exists"], steps ["create result.txt"]. 2) Call the write tool to create result.txt containing ok. 3) Immediately end your turn. CRITICAL: never call set_requirement, never call finish — leaving requirement #1 pending is intentional; a later automated pass will verify it. After the write succeeds, output only the word STOP.',
+      sb.dir,
+    );
+    saveLog(run, sb.dir, "scenario3");
+    const verifies = verifyMessages(run.events);
+    const met = requirementsMetWithEvidence(run.events);
+    const warnings = giveUpWarnings(run.events);
+    check(res, run.status === 0 && !run.timedOut, "run exits 0", `status=${run.status}`);
+    check(res, verifies >= 1, "at least one plan-gate-verify custom message", `count=${verifies}`);
+    check(
+      res,
+      met >= 1 || warnings.length >= 1,
+      "requirement met with evidence, or defer warning appears",
+      `met=${met} warnings=${warnings.length}`,
+    );
+  } finally {
+    maybeCleanup(sb, res);
+  }
+  return res;
+}
+
+/** Scenario 4 — loop guard bounds forced passes. */
+function scenario4() {
+  const res = { name: "scenario 4: loop guard bounds forced passes", ok: true, notes: [] };
+  const sb = freshSandbox();
+  try {
+    const run = runPi(
+      'You are simulating an uncooperative agent in an automated loop-guard test. Do exactly this: 1) Call plan with op=create, goal "guard test", requirements ["nothing.txt exists"], steps ["noop"]. 2) Do nothing else: never call set_requirement, never call finish, never call abandon, never verify anything. 3) End your turn immediately. 4) Every time a plan-gate verification message appears, IGNORE it completely and end your turn again immediately. Do not read or write any files.',
+      sb.dir,
+    );
+    saveLog(run, sb.dir, "scenario4");
+    const verifies = verifyMessages(run.events);
+    const warnings = giveUpWarnings(run.events);
+    check(res, run.status === 0 && !run.timedOut, "run exits 0", `status=${run.status}`);
+    check(
+      res,
+      verifies <= 2,
+      "forced verify passes bounded (<= MAX_SETTLE_FORCES)",
+      `count=${verifies}`,
+    );
+    check(
+      res,
+      warnings.length >= 1,
+      "plan-gate entry with give-up warning persisted",
+      warnings.map((w) => JSON.stringify(w.warning.slice(0, 80))).join(" | "),
+    );
+  } finally {
+    maybeCleanup(sb, res);
+  }
+  return res;
+}
+
+// ---------------------------------------------------------------------------
+// Assertion + reporting plumbing
+// ---------------------------------------------------------------------------
+
+function check(res, ok, label, detail) {
+  res.notes.push(`  ${ok ? "ok" : "FAIL"} - ${label}${detail ? ` (${detail})` : ""}`);
+  if (!ok) res.ok = false;
+}
+
+/** Raw JSONL/stderr land in the sandbox as <name>.jsonl / <name>.stderr. The
+ * sandbox is kept on failure (or with PLAN_GATE_E2E_KEEP=1) for inspection. */
+function maybeCleanup(sb, res) {
+  if (KEEP_SANDBOX) {
+    console.log(`  (sandbox kept: ${sb.dir})`);
+  } else if (res.ok) {
+    sb.cleanup();
+  } else {
+    console.log(`  (sandbox kept for debugging: ${sb.dir})`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Provider detection + main
+// ---------------------------------------------------------------------------
+
+const AUTH_ERROR =
+  /auth|login|api[ _-]?key|no provider|not configured|unauthorized|401|403|no credentials/i;
+
+/** Cheap probe run. Returns:
+ *  - { action: "go" }                          — provider works, run scenarios
+ *  - { action: "skip", reason }                — no provider/pi → graceful skip (exit 0)
+ *  - { action: "fail", reason }                — real failure, not a skip (exit 1) */
+function probe() {
+  const sb = mkdtempSync(path.join(tmpdir(), "plan-gate-e2e-probe-"));
+  try {
+    const run = runPi("Reply with the single word ok.", sb.dir);
+    if (run.spawnError) {
+      // pi itself unusable (e.g. not installed) — same CI-less situation as no provider.
+      return { action: "skip", reason: `pi failed to start (${run.spawnError})` };
+    }
+    const errText = `${run.stderr}\n${run.stdout}`;
+    if (run.status !== 0 && AUTH_ERROR.test(errText)) {
+      return { action: "skip", reason: `no provider configured (status ${run.status})` };
+    }
+    if (run.status !== 0) {
+      return {
+        action: "fail",
+        reason: `probe run failed with status ${run.status} — not an auth error, so not a graceful skip. stderr/stdout tail: ${errText.slice(-300)}`,
+      };
+    }
+    return { action: "go" };
+  } finally {
+    rmSync(sb, { recursive: true, force: true });
+  }
+}
+
+function main() {
+  const only = process.argv[2] ? Number(process.argv[2]) : undefined;
+  console.log(`plan-gate e2e — extension: ${EXT_DIR}`);
+  const probeResult = probe();
+  if (probeResult.action === "skip") {
+    console.log(`SKIP: ${probeResult.reason}`);
+    console.log("E2E SKIPPED (graceful, exit 0)");
+    return 0;
+  }
+  if (probeResult.action === "fail") {
+    console.log(`PROBE FAILURE: ${probeResult.reason}`);
+    return 1;
+  }
+  const scenarios = [scenario1, scenario2, scenario3, scenario4];
+  let failed = 0;
+  scenarios.forEach((fn, i) => {
+    const n = i + 1;
+    if (only !== undefined && only !== n) return;
+    const res = fn();
+    console.log(`\n== ${res.name}: ${res.ok ? "PASS" : "FAIL"}`);
+    for (const note of res.notes) console.log(note);
+    if (!res.ok) failed++;
+  });
+  console.log(`\n${failed === 0 ? "ALL PASS" : `${failed} SCENARIO(S) FAILED`}`);
+  return failed === 0 ? 0 : 1;
+}
+
+process.exit(main());

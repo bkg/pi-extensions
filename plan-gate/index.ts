@@ -238,7 +238,14 @@ export default function planGate(pi: ExtensionAPI): void {
 
   pi.on("agent_before_settle", async (event, ctx) => {
     try {
-      const d = settleDecision(state, event.context.canContinue);
+      // event.context.canContinue is false at a natural stop (the last context
+      // message is the assistant's own), but a `force` decision re-opens
+      // continuation: the framework recomputes canContinue AFTER our
+      // custom_message draft commits, and then honors result.continue. So the
+      // settle gate decides on the run's outcome instead: only an aborted/errored
+      // run counts as "continuation unavailable".
+      const canContinue = event.outcome === "completed";
+      const d = settleDecision(state, canContinue);
       if (d.action === "allow") return undefined;
       if (d.action === "complete") {
         state = completePlan(state);
