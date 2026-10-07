@@ -48,12 +48,15 @@ pnpm run typecheck    # tsc --noEmit
 pnpm run e2e          # end-to-end: spawns real `pi --mode json` runs (needs a configured provider)
 ```
 
-The E2E harness (`test/e2e.mjs`, plain node, no deps) runs four scenarios
+The E2E harness (`test/e2e.mjs`, plain node, no deps) runs five scenarios
 against fresh sandbox directories: plan-before-edit, trivial-exempt,
-settle-gate forced verification, and the loop guard bounding forced passes.
-Without a configured provider it prints a reason and exits 0 (graceful skip).
-`PLAN_GATE_E2E_KEEP=1` keeps the per-scenario sandbox directories (raw JSONL
-logs) around for inspection.
+settle-gate forced verification, the loop guard bounding forced passes, and
+subagent delegation (loads the sibling `../subagent` extension too: a read-only
+scout delegation, then plan → worker child writes the file ungated → verify →
+finish — see the subagent README). Without a configured provider it prints a
+reason and exits 0 (graceful skip). `PLAN_GATE_E2E_KEEP=1` keeps the
+per-scenario sandbox directories (raw JSONL logs) around for inspection, and
+`node test/e2e.mjs 5` runs one scenario by number.
 
 ## Accepted limitation
 

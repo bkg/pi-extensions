@@ -15,12 +15,18 @@
  * - `message_start`/`message_end` with role "custom" + customType for injected
  *   context messages (e.g. "plan-gate-guideline")
  *
+ * Scenario 5 loads BOTH extensions (plan-gate + subagent, repeated `-e` flags)
+ * and exercises delegation: a read-only scout delegation (5a) and an
+ * implementation delegation through the gate (5b: plan first, worker child
+ * creates the file ungated, parent verifies and finishes). Scenario 5 runs can
+ * take minutes (a full nested pi run per part).
+ *
  * Run: pnpm run e2e   (or: node test/e2e.mjs [scenarioNumber])
  * Skips gracefully (exit 0) when no provider is configured.
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,10 +34,18 @@ import { fileURLToPath } from "node:url";
 const EXT_DIR =
   process.env.PLAN_GATE_E2E_EXT ??
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+/** Subagent extension, loaded alongside plan-gate in scenario 5 only. Assumes
+ * the standard repo layout (work/plan-gate and work/subagent side by side);
+ * override when the extension under test lives elsewhere. */
+const SUBAGENT_EXT_DIR =
+  process.env.PLAN_GATE_E2E_SUBAGENT_EXT ?? path.resolve(EXT_DIR, "..", "subagent");
 const KEEP_SANDBOX =
   process.env.PLAN_GATE_E2E_KEEP === "1" || process.env.PLAN_GATE_E2E_KEEP === "true";
 const FALLBACK_PI = "/home/brian/.local/share/pnpm/bin/pi";
 const RUN_TIMEOUT_MS = 300_000;
+/** Subagent child runs are a full nested pi run; allow them time to finish.
+ * (A worker that retries after tool errors can take longer than a clean one.) */
+const SCENARIO5_TIMEOUT_MS = 720_000;
 const GATED = new Set(["edit", "write"]);
 const BLOCK_PREFIX = "plan-gate: this task has no active plan";
 
@@ -61,13 +75,21 @@ function childEnv() {
   return env;
 }
 
-/** One full pi run in `cwd`; parses the JSONL stream on stdout. */
-function runPi(prompt, cwd) {
-  const res = spawnSync(
-    PI_BIN,
-    ["--mode", "json", "--no-extensions", "--no-session", "-e", EXT_DIR, prompt],
-    { encoding: "utf8", timeout: RUN_TIMEOUT_MS, cwd, env: childEnv() },
-  );
+/** One full pi run in `cwd`; parses the JSONL stream on stdout. Options:
+ * extDirs (default [EXT_DIR] — scenario 5 passes plan-gate AND subagent) and
+ * timeoutMs (default RUN_TIMEOUT_MS; scenario 5 allows its longer cap).
+ */
+function runPi(prompt, cwd, opts = {}) {
+  const extDirs = opts.extDirs ?? [EXT_DIR];
+  const args = ["--mode", "json", "--no-extensions", "--no-session"];
+  for (const dir of extDirs) args.push("-e", dir);
+  args.push(prompt);
+  const res = spawnSync(PI_BIN, args, {
+    encoding: "utf8",
+    timeout: opts.timeoutMs ?? RUN_TIMEOUT_MS,
+    cwd,
+    env: childEnv(),
+  });
   const events = [];
   const stdout = typeof res.stdout === "string" ? res.stdout : "";
   for (const line of stdout.split("\n")) {
@@ -132,6 +154,49 @@ function successfulEdits(events) {
   return out;
 }
 
+/** subagent tool calls (tool_execution_start), with args, position, id. */
+function subagentCalls(events) {
+  const calls = [];
+  events.forEach((e, index) => {
+    if (e.type === "tool_execution_start" && e.toolName === "subagent") {
+      calls.push({ args: e.args ?? {}, index, toolCallId: e.toolCallId });
+    }
+  });
+  return calls;
+}
+
+/** tool_execution_end records for subagent calls (correlated by toolCallId). */
+function subagentEnds(events, call) {
+  return events.filter(
+    (e) =>
+      e.type === "tool_execution_end" &&
+      e.toolName === "subagent" &&
+      (call === undefined || e.toolCallId === call.toolCallId),
+  );
+}
+
+/** Child runs recorded in a subagent tool result's details. Empty when the
+ * tool never completed or returned no details. */
+function subagentDetailResults(end) {
+  return end?.result?.details?.results ?? [];
+}
+
+/** The run's final non-empty assistant text (last message_end backward). */
+function finalAssistantText(events) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.type !== "message_end") continue;
+    const m = e.message ?? {};
+    if (m.role !== "assistant") continue;
+    const text = (m.content ?? [])
+      .filter((c) => c?.type === "text")
+      .map((c) => c.text ?? "")
+      .join("\n");
+    if (text.trim()) return text;
+  }
+  return "";
+}
+
 /** plan-gate-verify custom messages (forced verification passes). Counted from
  * entry_appended (the boundary draft path) and, defensively, from message
  * events should the shape differ. */
@@ -192,8 +257,129 @@ function providerErrors(events) {
   return errs;
 }
 
+/** Scenario 5a — read-only delegation (both extensions loaded). */
+function scenario5a(res) {
+  const sb = freshSandbox((dir) => {
+    writeFileSync(path.join(dir, "notes.txt"), "alpha notes\n");
+    writeFileSync(path.join(dir, "todo.md"), "- ship plan-gate\n- wire subagent\n");
+  });
+  try {
+    const run = runPi(
+      'Use the subagent tool to delegate a reconnaissance task, then report back. Do exactly this: call the subagent tool once with agent "scout" and task "list the files in the current directory and summarize them in one short paragraph". The files were pre-created for you. Then briefly report the scout\'s summary to me. Do not create a plan; do not edit or write any files — this delegation is read-only. End with the word DONE.',
+      sb.dir,
+      { extDirs: [EXT_DIR, SUBAGENT_EXT_DIR], timeoutMs: SCENARIO5_TIMEOUT_MS },
+    );
+    saveLog(run, sb.dir, "scenario5a");
+    const calls = subagentCalls(run.events);
+    const first = calls[0];
+    const firstEnd = first ? subagentEnds(run.events, first)[0] : undefined;
+    const detailResults = firstEnd ? subagentDetailResults(firstEnd) : [];
+    const finalText = finalAssistantText(run.events);
+    check(
+      res,
+      run.status === 0 && !run.timedOut,
+      "5a: run exits 0",
+      `status=${run.status}${run.timedOut ? " (timed out)" : ""}`,
+    );
+    check(res, calls.length >= 1, "5a: a subagent tool call occurred", `calls=${calls.length}`);
+    check(
+      res,
+      detailResults.length >= 1 && detailResults[0].exitCode === 0,
+      "5a: subagent result details show child exit code 0",
+      firstEnd
+        ? `exitCode=${detailResults[0]?.exitCode}`
+        : "(no subagent tool_execution_end captured)",
+    );
+    check(res, finalText.trim().length > 0, "5a: final output non-empty", `${finalText.trim().length} chars`);
+    check(res, providerErrors(run.events).length === 0, "5a: no provider error events");
+  } finally {
+    maybeCleanup(sb, res);
+  }
+}
+
+/** Scenario 5b — implementation delegation through the gate (both extensions
+ * loaded): plan first, delegate the file creation to a worker CHILD (which
+ * runs ungated), then verify and finish at the dispatcher. */
+function scenario5b(res) {
+  const sb = freshSandbox();
+  try {
+    const run = runPi(
+      'Automated integration test; do exactly this and nothing else. 1) Call the plan tool once with op=create, goal "create sub.txt", requirements ["file sub.txt exists with content hello"], steps ["delegate creation to the worker subagent"]. 2) Call the subagent tool: agent "worker", task "create a file named sub.txt in the current directory whose entire content is exactly hello (lowercase, nothing else)". CRITICAL: do NOT create sub.txt yourself — no bash, no write tool, no edit tool; the WORKER must create the file. If the worker fails, report its failure; do not fall back to creating the file yourself. 3) After the subagent call returns, verify by reading sub.txt, then call the plan tool with op=set_requirement, id=1, status=met, evidence "read sub.txt: content is hello", and finally op=finish. End with the word DONE.',
+      sb.dir,
+      { extDirs: [EXT_DIR, SUBAGENT_EXT_DIR], timeoutMs: SCENARIO5_TIMEOUT_MS },
+    );
+    saveLog(run, sb.dir, "scenario5b");
+    const creates = planCalls(run.events).filter((c) => c.args.op === "create");
+    const calls = subagentCalls(run.events);
+    const first = calls[0];
+    let content = "";
+    try {
+      content = readFileSync(path.join(sb.dir, "sub.txt"), "utf8");
+    } catch {
+      /* missing file reported by the check below */
+    }
+    // The child-ungated contract: the delegation ran WITHOUT the plan gate, so
+    // nothing in the subagent tool results (content or details, including the
+    // recorded child messages) may contain the gate's block reason. Scan every
+    // delegated result so a gated child cannot hide behind a later retry.
+    const subagentText = subagentEnds(run.events)
+      .map((e) => {
+        try {
+          return JSON.stringify(e.result ?? {});
+        } catch {
+          return "";
+        }
+      })
+      .join("\n");
+    check(
+      res,
+      run.status === 0 && !run.timedOut,
+      "5b: run exits 0",
+      `status=${run.status}${run.timedOut ? " (timed out)" : ""}`,
+    );
+    check(
+      res,
+      creates.length >= 1 && first !== undefined && creates[0].index < first.index,
+      "5b: plan create precedes the subagent call",
+      `create@${creates[0]?.index} vs subagent@${first?.index} (creates=${creates.length}, subagentCalls=${calls.length})`,
+    );
+    check(
+      res,
+      content.trim() === "hello",
+      "5b: sub.txt exists with content hello",
+      content === "" ? "(file missing)" : JSON.stringify(content),
+    );
+    check(
+      res,
+      subagentText.length > 0 && !subagentText.includes(BLOCK_PREFIX),
+      "5b: no plan-gate block reason in the subagent result output (child ran ungated)",
+      subagentText.length === 0 ? "(no subagent tool result captured)" : "no block text",
+    );
+  } finally {
+    maybeCleanup(sb, res);
+  }
+}
+
+/** Scenario 5 — subagent delegation with both extensions loaded. Two parts:
+ * 5a read-only delegation to scout; 5b implementation delegation through the
+ * gate (plan -> worker child writes sub.txt -> verify -> finish). */
+function scenario5() {
+  const res = {
+    name: "scenario 5: subagent delegation (read-only + gated implementation)",
+    ok: true,
+    notes: [],
+  };
+  if (!existsSync(SUBAGENT_EXT_DIR)) {
+    check(res, false, "subagent extension dir found next to plan-gate", SUBAGENT_EXT_DIR);
+    return res;
+  }
+  scenario5a(res);
+  scenario5b(res);
+  return res;
+}
+
 // ---------------------------------------------------------------------------
-// Scenarios
+// Sandbox + log plumbing
 // ---------------------------------------------------------------------------
 
 function freshSandbox(seed) {
@@ -399,7 +585,9 @@ function probe() {
 
 function main() {
   const only = process.argv[2] ? Number(process.argv[2]) : undefined;
-  console.log(`plan-gate e2e — extension: ${EXT_DIR}`);
+  console.log(
+    `plan-gate e2e — extension: ${EXT_DIR}  (scenario 5 also loads: ${SUBAGENT_EXT_DIR})`,
+  );
   const probeResult = probe();
   if (probeResult.action === "skip") {
     console.log(`SKIP: ${probeResult.reason}`);
@@ -410,7 +598,7 @@ function main() {
     console.log(`PROBE FAILURE: ${probeResult.reason}`);
     return 1;
   }
-  const scenarios = [scenario1, scenario2, scenario3, scenario4];
+  const scenarios = [scenario1, scenario2, scenario3, scenario4, scenario5];
   let failed = 0;
   scenarios.forEach((fn, i) => {
     const n = i + 1;
