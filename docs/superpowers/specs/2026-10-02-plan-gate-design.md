@@ -195,7 +195,8 @@ is rejected.
     `finishRequested` is set, the message opens with "you requested finish,
     but these requirements are unresolved".
 - **Loop guard:** `settleForces` increments per forced continuation. At
-  `settleForces > 2`, stop forcing: allow the settle, append a note to the
+  `settleForces >= 2` — i.e. after 2 forced passes, matching G5's "up to 2
+  verification passes" — stop forcing: allow the settle, append a note to the
   transcript listing still-unmet requirements, and notify the user
   (`ctx.ui.notify` in TUI; warning entry otherwise). Counter resets on
   `create`/`abandon`.
