@@ -3,8 +3,10 @@
  *
  * Registers the `plan` tool, gates edit/write behind an active plan (or
  * exemption), injects the plan-first guideline and live plan status into the
- * model's context, expires exemptions on the next user message, and rebuilds
- * state from the session on session start / tree switches.
+ * model's context, forces verification passes at settle time while plan
+ * requirements are unresolved, expires exemptions on the next user message,
+ * provides the /plan-gate command (status / on|off), and rebuilds state from
+ * the session on session start / tree switches.
  *
  * All decision logic lives in the pure modules (state.ts, gates.ts, rebuild.ts,
  * inject.ts, tools.ts); every handler here is thin and wrapped in try/catch so
@@ -15,22 +17,50 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { shouldBlockEdit } from "./gates.ts";
+import { shouldBlockEdit, settleDecision } from "./gates.ts";
 import {
   STATUS_CUSTOM_TYPE,
   buildGuidelineMessage,
   buildStatusMessage,
   stripPlanGateMessages,
 } from "./inject.ts";
-import { rebuildFromEntries, type RebuildEntry } from "./rebuild.ts";
-import { clearExemption, initialGateState, setEnabled, type GateState } from "./state.ts";
+import { rebuildFromEntries, isValidGateState, type RebuildEntry } from "./rebuild.ts";
+import {
+  clearExemption,
+  completePlan,
+  initialGateState,
+  noteSettleForced,
+  setEnabled,
+  type GateState,
+} from "./state.ts";
 import { PLAN_TOOL_DESCRIPTION, PlanParams, executePlanOp, type PlanParamsType } from "./tools.ts";
-import { statusText } from "./widget.ts";
+import { planSummaryText, statusText } from "./widget.ts";
 
 /** `details` payload attached to every plan tool result (also read by rebuild.ts). */
 interface PlanDetails {
   op: PlanParamsType["op"];
   state: GateState;
+}
+
+/** First line of a (possibly multi-line) warning, for the compact entry renderer. */
+function firstLine(text: string): string {
+  const newline = text.indexOf("\n");
+  return newline === -1 ? text : text.slice(0, newline);
+}
+
+/** Compact one-line state description for the "plan-gate" entry renderer. */
+function describeState(raw: unknown): string {
+  if (isValidGateState(raw)) {
+    if (raw.plan !== null && raw.plan.status === "active") {
+      const done = raw.plan.steps.filter(
+        (st) => st.status === "done" || st.status === "skipped",
+      ).length;
+      const met = raw.plan.requirements.filter((r) => r.status === "met").length;
+      return `plan active: steps ${done}/${raw.plan.steps.length} · reqs ${met}/${raw.plan.requirements.length}`;
+    }
+    return "no active plan";
+  }
+  return "unknown state";
 }
 
 export default function planGate(pi: ExtensionAPI): void {
@@ -203,4 +233,100 @@ export default function planGate(pi: ExtensionAPI): void {
       return fail(err, ctx);
     }
   });
+
+  // -- 7. Settle gate: force a verification pass while requirements remain --
+
+  pi.on("agent_before_settle", async (event, ctx) => {
+    try {
+      const d = settleDecision(state, event.context.canContinue);
+      if (d.action === "allow") return undefined;
+      if (d.action === "complete") {
+        state = completePlan(state);
+        persist();
+        updateUi(ctx);
+        return undefined;
+      }
+      if (d.action === "force") {
+        state = noteSettleForced(state);
+        persist();
+        return {
+          continue: true,
+          entries: [
+            {
+              type: "custom_message",
+              customType: "plan-gate-verify",
+              content: d.message,
+              display: true,
+            },
+          ],
+        };
+      }
+      // defer: loop guard exhausted or continuation unavailable — surface the
+      // warning and record it as a non-state "plan-gate" entry.
+      if (ctx.hasUI) ctx.ui.notify(d.warning, "warning");
+      return {
+        entries: [{ type: "custom", customType: "plan-gate", data: { warning: d.warning } }],
+      };
+    } catch (err) {
+      return fail(err, ctx);
+    }
+  });
+
+  // -- 8. /plan-gate command: show status, or turn the gate on/off ----------
+
+  pi.registerCommand("plan-gate", {
+    description: "Show plan status, or /plan-gate on|off",
+    handler: async (args, ctx) => {
+      try {
+        // Notify needs dialog-capable UI; fall back to a display-only message
+        // that never triggers a turn (headless/RPC).
+        const reply = (text: string, type: "info" | "warning"): void => {
+          if (ctx.hasUI) {
+            ctx.ui.notify(text, type);
+          } else {
+            pi.sendMessage(
+              { customType: "plan-gate-status-reply", content: text, display: true },
+              { triggerTurn: false },
+            );
+          }
+        };
+        const arg = args.trim();
+        if (arg === "on" || arg === "off") {
+          state = setEnabled(state, arg === "on");
+          persist();
+          updateUi(ctx);
+          reply(`plan-gate ${arg === "on" ? "enabled" : "disabled"}.`, "info");
+          return;
+        }
+        if (arg === "") {
+          reply(planSummaryText(state), "info");
+          return;
+        }
+        reply("Usage: /plan-gate [on|off]", "warning");
+      } catch (err) {
+        fail(err, ctx);
+      }
+    },
+  });
+
+  // -- 9. Renderers for persisted entries and forced-verify messages --------
+
+  pi.registerEntryRenderer("plan-gate", (entry, _options, theme) => {
+    // Only this extension writes "plan-gate" entries ({ state } on persist,
+    // { warning } on defer); entry.data is `unknown`, narrowed here.
+    const data = (
+      typeof entry.data === "object" && entry.data !== null ? entry.data : undefined
+    ) as { warning?: unknown; state?: unknown } | undefined;
+    if (typeof data?.warning === "string" && data.warning.length > 0) {
+      return new Text(theme.fg("warning", `⚠ plan-gate: ${firstLine(data.warning)}`), 0, 0);
+    }
+    if (data !== undefined && "state" in data) {
+      return new Text(theme.fg("muted", `plan-gate: ${describeState(data.state)}`), 0, 0);
+    }
+    return undefined;
+  });
+
+  pi.registerMessageRenderer("plan-gate-verify", (message, _options, theme) =>
+    new Text(theme.fg("warning", String(message.content)), 0, 0),
+  );
 }
