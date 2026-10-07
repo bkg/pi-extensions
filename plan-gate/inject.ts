@@ -58,10 +58,39 @@ export function buildStatusMessage(s: GateState): InjectedMessage | null {
   };
 }
 
-export function isPlanGateMessage(m: { customType?: string }): boolean {
-  return typeof m.customType === "string" && m.customType.startsWith("plan-gate-");
-}
-
-export function stripPlanGateMessages<T extends { customType?: string }>(messages: T[]): T[] {
-  return messages.filter((m) => !isPlanGateMessage(m));
+/**
+ * Prune stale plan-gate custom messages out of the outgoing context.
+ *
+ * Pi runs `transformContext` (the `context` event) BEFORE `convertToLlm`, so
+ * this handler sees the transcript's custom messages verbatim — including the
+ * ones this extension put there deliberately for the model:
+ *
+ * - `plan-gate-status` is dropped outright. The handler re-injects a fresh
+ *   status every request; keeping an old copy would accumulate one message per
+ *   request. (Status messages are never persisted, so this is belt-and-braces.)
+ * - `plan-gate-guideline` is deduped to its LATEST copy. The guideline is
+ *   persisted per prompt (`before_agent_start`), so without deduping one copy
+ *   per prompt would accumulate; the latest copy is the live one.
+ * - Everything else stays — this extension's other custom types are
+ *   model-visible content, in particular `plan-gate-verify` (the settle gate's
+ *   forced-verification instructions must reach the model on every forced
+ *   pass).
+ *
+ * The `?.` guards make stray null elements inert (skip, don't throw).
+ */
+export function prunePlanGateMessages<T extends { customType?: string }>(messages: T[]): T[] {
+  let lastGuidelineIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]?.customType === GUIDELINE_CUSTOM_TYPE) {
+      lastGuidelineIndex = i;
+      break;
+    }
+  }
+  return messages.filter((m, index) => {
+    if (m?.customType === STATUS_CUSTOM_TYPE) return false; // re-injected fresh each request
+    if (m?.customType === GUIDELINE_CUSTOM_TYPE && index !== lastGuidelineIndex) {
+      return false; // guideline dedupe: only the latest copy stays
+    }
+    return true; // verify, status replies, and any other plan-gate messages are model-visible
+  });
 }

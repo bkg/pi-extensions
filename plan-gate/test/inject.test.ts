@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { initialGateState, createPlan, setStepStatus } from "../state.ts";
-import { buildGuidelineMessage, buildStatusMessage, stripPlanGateMessages,
+import { buildGuidelineMessage, buildStatusMessage, prunePlanGateMessages,
          GUIDELINE_CUSTOM_TYPE, STATUS_CUSTOM_TYPE } from "../inject.ts";
 
 test("guideline message is stable, hidden, and names both obligations", () => {
@@ -35,14 +35,53 @@ test("status message: done counts and none-remaining cases", () => {
   assert.match(m.content, /Requirements pending:\n- #1 r/);
 });
 
-test("stripPlanGateMessages removes only plan-gate customTypes", () => {
-  const msgs = [
-    { role: "user", customType: undefined },
-    { role: "user", customType: "plan-gate-status" },
+// pi runs transformContext (the context event) before convertToLlm, so the
+// handler sees the transcript's plan-gate custom messages verbatim. These
+// tests pin the context-handler contract: the guideline and the forced-verify
+// instructions must SURVIVE into the request (model-visible); only the
+// per-request status artifact is dropped, and guideline copies dedupe to the
+// latest one.
+test("prunePlanGateMessages keeps verify or foreign messages, drops ALL status copies", () => {
+  type Msg = { role?: string; customType?: string; content?: string };
+  const verify: Msg = { role: "custom", customType: "plan-gate-verify", content: "verify instructions" };
+  const otherExt: Msg = { role: "custom", customType: "other-ext", content: "x" };
+  const out = prunePlanGateMessages<Msg>([
+    { role: "user" },
+    { role: "custom", customType: "plan-gate-status", content: "stale status 1" },
     { role: "assistant" },
-    { role: "user", customType: "plan-gate-guideline" },
-    { role: "user", customType: "other-ext" },
-  ];
-  const out = stripPlanGateMessages(msgs);
-  assert.deepEqual(out.map(m => m.customType), [undefined, undefined, "other-ext"]);
+    verify,
+    otherExt,
+    { role: "custom", customType: "plan-gate-status", content: "stale status 2" },
+  ]);
+  assert.deepEqual(out, [{ role: "user" }, { role: "assistant" }, verify, otherExt]);
+});
+
+test("prunePlanGateMessages dedupes guideline copies to the latest only", () => {
+  type Msg = { role?: string; customType?: string; content?: string };
+  const older: Msg = { role: "custom", customType: GUIDELINE_CUSTOM_TYPE, content: "old guideline" };
+  const older2: Msg = { role: "custom", customType: GUIDELINE_CUSTOM_TYPE, content: "another old guideline" };
+  const latest: Msg = { role: "custom", customType: GUIDELINE_CUSTOM_TYPE, content: "latest guideline" };
+  const out = prunePlanGateMessages<Msg>([
+    { role: "user" },
+    older,
+    older2,
+    latest,
+  ]);
+  // one single guideline copy survives — the LATEST one, at its own position
+  assert.deepEqual(out, [{ role: "user" }, latest]);
+});
+
+test("prunePlanGateMessages keeps a single guideline untouched and tolerates nulls", () => {
+  type Msg = { role?: string; customType?: string; content?: string | null };
+  const guideline: Msg = { role: "custom", customType: GUIDELINE_CUSTOM_TYPE, content: "only copy" };
+  assert.deepEqual(prunePlanGateMessages<Msg>([guideline]), [guideline]);
+  assert.deepEqual(prunePlanGateMessages<Msg>([]), []);
+  const verify: Msg = { role: "custom", customType: "plan-gate-verify", content: "v" };
+  // stray null elements are tolerated (not thrown on) and left as-is — pruning
+  // only ever removes plan-gate artifacts
+  assert.deepEqual(prunePlanGateMessages([guideline, null as never, verify]), [
+    guideline,
+    null as never,
+    verify,
+  ]);
 });

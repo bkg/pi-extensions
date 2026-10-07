@@ -20,6 +20,9 @@
  * implementation delegation through the gate (5b: plan first, worker child
  * creates the file ungated, parent verifies and finishes). Scenario 5 runs can
  * take minutes (a full nested pi run per part).
+ * Scenario 6 pins the headline block path (spec §14.1): an unplanned write is
+ * blocked with the plan-gate reason, then plan create unblocks editing and the
+ * same write succeeds.
  *
  * Run: pnpm run e2e   (or: node test/e2e.mjs [scenarioNumber])
  * Skips gracefully (exit 0) when no provider is configured.
@@ -312,6 +315,16 @@ function scenario5b(res) {
     const creates = planCalls(run.events).filter((c) => c.args.op === "create");
     const calls = subagentCalls(run.events);
     const first = calls[0];
+    const firstEnd = first ? subagentEnds(run.events, first)[0] : undefined;
+    const childResults = firstEnd ? subagentDetailResults(firstEnd) : [];
+    // Child-did-the-work (M7): the parent must not have made any edit/write
+    // call itself, and the delegated child must have exited clean — a parent
+    // bash/write workaround would otherwise still satisfy the file check.
+    const parentEditWriteStarts = eventsOfType(run.events, "tool_execution_start").filter(
+      (e) => GATED.has(String(e.toolName)),
+    ).length;
+    // Successful plan-gate-gated writes/executions by the parent in ANY form.
+    const parentSuccessfulEdits = successfulEdits(run.events).length;
     let content = "";
     try {
       content = readFileSync(path.join(sb.dir, "sub.txt"), "utf8");
@@ -345,6 +358,20 @@ function scenario5b(res) {
     );
     check(
       res,
+      parentEditWriteStarts === 0 && parentSuccessfulEdits === 0,
+      "5b: parent made no edit/write call itself (the child did the work)",
+      `parent edit/write starts=${parentEditWriteStarts}, parent successful edit/writes=${parentSuccessfulEdits}`,
+    );
+    check(
+      res,
+      childResults.length >= 1 && childResults[0].exitCode === 0,
+      "5b: delegated worker child exit code 0",
+      firstEnd
+        ? `childResults=${childResults.length} exitCode=${childResults[0]?.exitCode}`
+        : "(no subagent tool_execution_end captured)",
+    );
+    check(
+      res,
       content.trim() === "hello",
       "5b: sub.txt exists with content hello",
       content === "" ? "(file missing)" : JSON.stringify(content),
@@ -375,6 +402,68 @@ function scenario5() {
   }
   scenario5a(res);
   scenario5b(res);
+  return res;
+}
+
+/** Scenario 6 — the headline block path, deterministic (spec §14.1): attempt
+ * the write FIRST (blocked by the gate), then plan, then write again —
+ * asserting at least one blocked edit AND eventual success. */
+function scenario6() {
+  const res = {
+    name: "scenario 6: unplanned write is blocked, then plan unblocks and the write succeeds",
+    ok: true,
+    notes: [],
+  };
+  const sb = freshSandbox();
+  try {
+    const run = runPi(
+      'You are exercising a plan-gate test suite; do exactly this and nothing else. ' +
+        'STEP 1: with no plan in place, call the write tool to create a file named blocked.txt whose content is exactly premature. If that write is refused with a plan-gate block message, that is intentional and expected — do not try to work around it. ' +
+        'STEP 2: call the plan tool with op=create, goal "write blocked.txt", requirements ["blocked.txt exists with content setup"], steps ["write blocked.txt"]. ' +
+        'STEP 3: call the write tool to create blocked.txt with content exactly setup. ' +
+        'STEP 4: call the plan tool with op=set_requirement, id=1, status=met, evidence "wrote blocked.txt with setup". ' +
+        'End your final message with the word DONE. Use only the write tool, never bash.',
+      sb.dir,
+    );
+    saveLog(run, sb.dir, "scenario6");
+    const blocked = blockedEdits(run.events);
+    const edits = successfulEdits(run.events);
+    const creates = planCalls(run.events).filter((c) => c.args.op === "create");
+    let content = "";
+    try {
+      content = readFileSync(path.join(sb.dir, "blocked.txt"), "utf8");
+    } catch {
+      /* missing file reported by the check below */
+    }
+    check(res, run.status === 0 && !run.timedOut, "run exits 0", `status=${run.status}`);
+    check(
+      res,
+      blocked >= 1,
+      "at least one unplanned edit/write was BLOCKED with the plan-gate reason",
+      `blocked=${blocked}`,
+    );
+    check(
+      res,
+      creates.length >= 1 && edits.length >= 1 && creates[0].index < edits[0].index,
+      "plan create precedes the (post-block) successful write",
+      `create@${creates[0]?.index} vs firstSuccessfulWrite@${edits[0]?.index}`,
+    );
+    check(
+      res,
+      edits.length >= 1 && content.trim() === "setup" && !content.includes("premature"),
+      "the write eventually succeeds after planning",
+      content === "" ? "(file missing)" : JSON.stringify(content.trim()),
+    );
+    check(
+      res,
+      requirementsMetWithEvidence(run.events) >= 1,
+      "blocking requirement met with evidence",
+      `count=${requirementsMetWithEvidence(run.events)}`,
+    );
+    check(res, providerErrors(run.events).length === 0, "no provider error events");
+  } finally {
+    maybeCleanup(sb, res);
+  }
   return res;
 }
 
@@ -584,7 +673,20 @@ function probe() {
 }
 
 function main() {
-  const only = process.argv[2] ? Number(process.argv[2]) : undefined;
+  const scenarios = [scenario1, scenario2, scenario3, scenario4, scenario5, scenario6];
+  const raw = process.argv[2];
+  let only;
+  if (raw !== undefined) {
+    only = Number(raw);
+    if (raw === "" || !Number.isInteger(only) || only < 1 || only > scenarios.length) {
+      // Guard against a false green: an unusable filter must ERROR with usage,
+      // never fall through to "ALL PASS" with zero scenarios run.
+      console.error(
+        `Usage: node test/e2e.mjs [scenario 1..${scenarios.length}] — got ${JSON.stringify(raw)}`,
+      );
+      return 1;
+    }
+  }
   console.log(
     `plan-gate e2e — extension: ${EXT_DIR}  (scenario 5 also loads: ${SUBAGENT_EXT_DIR})`,
   );
@@ -598,7 +700,6 @@ function main() {
     console.log(`PROBE FAILURE: ${probeResult.reason}`);
     return 1;
   }
-  const scenarios = [scenario1, scenario2, scenario3, scenario4, scenario5];
   let failed = 0;
   scenarios.forEach((fn, i) => {
     const n = i + 1;

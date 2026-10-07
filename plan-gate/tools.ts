@@ -27,7 +27,7 @@ export const PlanParams = Type.Object({
 });
 
 export const PLAN_TOOL_DESCRIPTION =
-  "Manage the working plan. Ops: create (goal, requirements[], steps[]) — required before editing on non-trivial tasks; set_step (id, status); set_requirement (id, status, evidence when met); finish — signal the plan's work is done (requirements must still be verified); abandon (reason); exempt (reason) — declare the current request trivial, expires on the next user message.";
+  "Manage the working plan. Ops: create (goal, requirements[], steps[]) — required before editing on non-trivial tasks; set_step (id, status); set_requirement (id, status, evidence when met); finish — signal the plan's work is done (requirements must still be verified); abandon (reason); exempt (reason) — declare the current request trivial, expires on the next user message. Call plan in its own step (not batched with edit/write — the gate blocks batched writes).";
 
 export interface PlanParamsType {
   op: (typeof PLAN_OPS)[number];

@@ -19,9 +19,12 @@ Permanently, copy or symlink this directory into your agent extensions dir:
 ln -s /path/to/plan-gate ~/.pi/agent/extensions/plan-gate
 ```
 
-Set `PLAN_GATE_DISABLED=1` to start pi with the gate off (used for subagent
-children that must run ungated). Subagent children are also spawned with
-`--no-extensions`, so they never load the user's globally installed packages.
+Set `PLAN_GATE_DISABLED=1` to start pi with the gate off (the user's global
+kill switch; subagent sets it for children that must run ungated). Subagent
+children are also spawned with `--no-extensions`, so they never load the
+user's globally installed packages — the variable is belt-and-braces there,
+pinning the no-gating contract for anyone who re-includes plan-gate. See the
+subagent README for the full `--no-extensions` consequences.
 
 ## The three gates
 
@@ -49,15 +52,17 @@ pnpm run typecheck    # tsc --noEmit
 pnpm run e2e          # end-to-end: spawns real `pi --mode json` runs (needs a configured provider)
 ```
 
-The E2E harness (`test/e2e.mjs`, plain node, no deps) runs five scenarios
+The E2E harness (`test/e2e.mjs`, plain node, no deps) runs six scenarios
 against fresh sandbox directories: plan-before-edit, trivial-exempt,
-settle-gate forced verification, the loop guard bounding forced passes, and
-subagent delegation (loads the sibling `../subagent` extension too: a read-only
-scout delegation, then plan → worker child writes the file ungated → verify →
-finish — see the subagent README). Without a configured provider it prints a
-reason and exits 0 (graceful skip). `PLAN_GATE_E2E_KEEP=1` keeps the
-per-scenario sandbox directories (raw JSONL logs) around for inspection, and
-`node test/e2e.mjs 5` runs one scenario by number.
+settle-gate forced verification, the loop guard bounding forced passes,
+subagent delegation (scenario 5 — loads the sibling `../subagent` extension
+too: a read-only scout delegation, then plan → worker child writes the file
+ungated → verify → finish — see the subagent README), and the
+unplanned-write-blocked pin (scenario 6, the spec §14.1 block path). Without a
+configured provider it prints a reason and exits 0 (graceful skip).
+`PLAN_GATE_E2E_KEEP=1` keeps the per-scenario sandbox directories (raw JSONL
+logs) around for inspection, and `node test/e2e.mjs 5` runs one scenario by
+number (out-of-range inputs error with usage).
 
 ## Accepted limitation
 

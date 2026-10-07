@@ -20,13 +20,12 @@ both confined to the vendored extension itself (`index.ts`, `agents.ts`,
    inherits the dispatching session's model, so the configured default just
    works and the bundle never pins an unavailable model. A `tools:` line in an
    agent's frontmatter becomes the child's `--tools` allowlist.
-2. **Ungated children.** Child processes are spawned with
-   `PLAN_GATE_DISABLED=1`. When the [plan-gate](../plan-gate) extension is
-   loaded, its kill switch turns the edit/write gate off inside children: the
-   dispatching session owns the plan, so delegated work must be able to act on
-   it — and the dispatcher still verifies requirements afterwards. Plan-gate
-   state is never rebuilt to a gated plan inside children (the kill switch is
-   re-applied after rebuilds).
+2. **Ungated, extension-less children.** Child processes are spawned with
+   `--no-extensions` (and, belt-and-braces, `PLAN_GATE_DISABLED=1` in the
+   environment — plan-gate's kill switch, if the extension ever loads in a
+   child, starts it with the gate off and re-applies that after rebuilds).
+   The dispatching session owns the plan, so delegated work must be able to
+   act on it — and the dispatcher still verifies requirements afterwards.
 
 ## Modes
 
@@ -62,6 +61,27 @@ true); headless runs skip the dialog.
 | `planner` | read, grep, find, ls | implementation planning from a scout's context |
 | `worker` | all | autonomous implementation and file changes |
 | `reviewer` | read, grep, find, ls, bash | read-only quality/security review |
+
+## What `--no-extensions` means
+
+Children load **no extensions at all** — not even plan-gate or the user's
+other globally installed pi packages. The consequences worth knowing before
+delegating work:
+
+- **Your permission/sandbox extensions do not govern children.** A delegated
+  `worker` has ungoverned `bash` and `write` once the `subagent` call itself
+  is approved — the child never asks about anything else. Treat the dispatch
+  prompt as the thing you are approving, and review it accordingly.
+- **Extension-provided providers, MCP servers, and tools are unavailable in
+  children.** Providers/MCP/tools come from pi's own spawn args only
+  (`--model`, `--thinking`, `--tools`), not from your extensions.
+- **The `subagent` tool itself is not gated by plan-gate** (spec §10): the
+  gate forces explicit planning in the normal path, it is not a sandbox.
+  Delegation does not bypass Gate 3 — the dispatcher's requirements still
+  need evidence before a run ends.
+- **`prompts/` ships unregistered.** The workflow prompt templates in
+  `prompts/` (scout→planner→worker etc.) are reference material for composing
+  chain dispatches; pi does not load them as prompt templates.
 
 ## Shared-working-tree limitation
 

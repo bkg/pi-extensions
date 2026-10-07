@@ -22,7 +22,7 @@ import {
   STATUS_CUSTOM_TYPE,
   buildGuidelineMessage,
   buildStatusMessage,
-  stripPlanGateMessages,
+  prunePlanGateMessages,
 } from "./inject.ts";
 import { rebuildFromEntries, isValidGateState, type RebuildEntry } from "./rebuild.ts";
 import {
@@ -97,12 +97,13 @@ export default function planGate(pi: ExtensionAPI): void {
     label: "Plan",
     description: PLAN_TOOL_DESCRIPTION,
     parameters: PlanParams,
-    async execute(_id, params, _signal, _onUpdate, _ctx) {
+    async execute(_id, params, _signal, _onUpdate, ctx) {
       // StringEnum's TypeBox static type widens `status` to string; the runtime
       // schema still validates it, so narrow at this boundary only.
       const { next, summary } = executePlanOp(state, params as PlanParamsType);
       state = next;
       persist();
+      updateUi(ctx); // refresh the footer right after the plan state changes
       return { content: [{ type: "text", text: summary }], details: { op: params.op, state } };
     },
     renderCall(args, theme, _context) {
@@ -110,7 +111,7 @@ export default function planGate(pi: ExtensionAPI): void {
     },
     renderResult(result, { expanded }, theme, _context) {
       const details = result.details as PlanDetails | undefined;
-      const plan = details?.state.plan ?? null;
+      const plan = details?.state?.plan ?? null;
       if (!plan) {
         const text = result.content[0];
         return new Text(text?.type === "text" ? text.text : "", 0, 0);
@@ -172,11 +173,16 @@ export default function planGate(pi: ExtensionAPI): void {
     }
   });
 
-  // -- 4. Context: strip stale plan-gate messages, append live status --------
+  // -- 4. Context: prune stale copies, keep guideline+verify visible, append status
 
+  // Pi runs transformContext (this handler) before convertToLlm, so the
+  // transcript's plan-gate custom messages arrive here verbatim. prune()
+  // drops only per-request artifacts (old status) and dedupes the guideline to
+  // its latest copy; the settle gate's plan-gate-verify messages STAY in the
+  // request — a forced pass's instructions must reach the model.
   pi.on("context", async (event, ctx) => {
     try {
-      const msgs = stripPlanGateMessages(
+      const msgs = prunePlanGateMessages(
         event.messages as ((typeof event.messages)[number] & { customType?: string })[],
       );
       const status = buildStatusMessage(state);
@@ -204,6 +210,7 @@ export default function planGate(pi: ExtensionAPI): void {
       if (state.exempt) {
         state = clearExemption(state);
         persist();
+        updateUi(ctx); // exemption line disappears from the footer immediately
       }
     } catch (err) {
       return fail(err, ctx);
@@ -236,6 +243,12 @@ export default function planGate(pi: ExtensionAPI): void {
 
   // -- 7. Settle gate: force a verification pass while requirements remain --
 
+  // pi's emitBoundary REPLACES the draft entry list with a handler result's
+  // entries (runner.js: emitBoundary — `if (handlerResult?.entries !== undefined)
+  // entries = handlerResult.entries`), so any draft from other extensions (or a
+  // previous handler) would be dropped unless we append to event.entries
+  // ourselves. Both branches below spread event.entries first.
+
   pi.on("agent_before_settle", async (event, ctx) => {
     try {
       // event.context.canContinue is false at a natural stop (the last context
@@ -256,9 +269,11 @@ export default function planGate(pi: ExtensionAPI): void {
       if (d.action === "force") {
         state = noteSettleForced(state);
         persist();
+        updateUi(ctx); // settle-forces counter changed; refresh the footer
         return {
           continue: true,
           entries: [
+            ...event.entries,
             {
               type: "custom_message",
               customType: "plan-gate-verify",
@@ -272,7 +287,7 @@ export default function planGate(pi: ExtensionAPI): void {
       // warning and record it as a non-state "plan-gate" entry.
       if (ctx.hasUI) ctx.ui.notify(d.warning, "warning");
       return {
-        entries: [{ type: "custom", customType: "plan-gate", data: { warning: d.warning } }],
+        entries: [...event.entries, { type: "custom", customType: "plan-gate", data: { warning: d.warning } }],
       };
     } catch (err) {
       return fail(err, ctx);
