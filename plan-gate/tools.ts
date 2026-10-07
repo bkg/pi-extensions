@@ -9,6 +9,7 @@ import {
   setStepStatus,
   type GateState,
   type ReqStatus,
+  type Requirement,
   type StepStatus,
 } from "./state.ts";
 
@@ -42,6 +43,16 @@ export interface PlanParamsType {
 export interface PlanOpResult {
   next: GateState;
   summary: string;
+}
+
+function hasEvidence(r: Requirement): boolean {
+  return typeof r.evidence === "string" && r.evidence.trim().length > 0;
+}
+
+// Mirrors gates.ts's canonical `unresolvedRequirements` predicate (replicated
+// because tools.ts must not import gates.ts): pending, or met without evidence.
+function isUnresolved(r: Requirement): boolean {
+  return r.status === "pending" || (r.status === "met" && !hasEvidence(r));
 }
 
 export function executePlanOp(state: GateState, params: PlanParamsType): PlanOpResult {
@@ -98,7 +109,7 @@ export function executePlanOp(state: GateState, params: PlanParamsType): PlanOpR
 
     case "finish": {
       const next = requestFinish(state);
-      const unresolved = next.plan?.requirements.filter((req) => req.status !== "met").length ?? 0;
+      const unresolved = next.plan?.requirements.filter(isUnresolved).length ?? 0;
       const summary =
         unresolved === 0
           ? "Finish requested. All requirements resolved."
@@ -124,5 +135,8 @@ export function executePlanOp(state: GateState, params: PlanParamsType): PlanOpR
         summary: `Exemption recorded: "${params.reason}". Editing is unblocked for this request only.`,
       };
     }
+
+    default:
+      throw new Error(`Unknown op: ${params.op}`);
   }
 }

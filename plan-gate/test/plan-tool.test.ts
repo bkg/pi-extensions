@@ -36,3 +36,24 @@ test("exempt records and is cleared by create", () => {
   const c = executePlanOp(e.next, { op: "create", goal: "g", requirements: ["r"], steps: ["s"] });
   assert.equal(c.next.exempt, null);
 });
+
+test("finish counts failed-with-evidence as resolved (canonical predicate)", () => {
+  const s = executePlanOp(initialGateState(), { op: "create", goal: "g", requirements: ["r"], steps: ["st"] }).next;
+  const failed = executePlanOp(s, { op: "set_requirement", id: 1, status: "failed", evidence: "npm test: 3 failing" });
+  const f = executePlanOp(failed.next, { op: "finish" });
+  assert.match(f.summary, /All requirements resolved\.$/);
+});
+
+test("finish counts met-without-evidence as unresolved (state bypass)", () => {
+  const created = executePlanOp(initialGateState(), { op: "create", goal: "g", requirements: ["r"], steps: ["st"] }).next;
+  assert.ok(created.plan !== null);
+  const bypassed = {
+    ...created,
+    plan: {
+      ...created.plan,
+      requirements: created.plan.requirements.map((r) => ({ id: r.id, text: r.text, status: "met" as const })),
+    },
+  };
+  const f = executePlanOp(bypassed, { op: "finish" });
+  assert.match(f.summary, /1 unresolved requirement/);
+});
