@@ -191,6 +191,13 @@ test("request maps fetch failures to network error", async () => {
   );
 });
 
+test("request exposes the final response headers", async () => {
+  const stub = makeStub([() => new Response("ok", { headers: { "X-Test": "yes" } })]);
+  const result = await request("https://www.bing.com/", baseOptions(stub.fetchImpl));
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("x-test"), "yes");
+});
+
 test("request returns non-2xx status to the caller", async () => {
   const stub = makeStub([
     () =>

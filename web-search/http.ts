@@ -33,6 +33,7 @@ export interface RequestResult {
   url: string;
   body: string;
   contentType: string;
+  headers: Headers;
 }
 
 const MAX_REDIRECTS = 3;
@@ -120,6 +121,7 @@ async function run(
       url: currentUrl,
       body,
       contentType: response.headers.get("content-type") ?? "",
+      headers: response.headers,
     };
   }
 
