@@ -1,4 +1,10 @@
-import { RequestError, type FetchImpl, type RequestResult, request } from "./http.ts";
+import {
+  CancelledError,
+  RequestError,
+  type FetchImpl,
+  type RequestResult,
+  request,
+} from "./http.ts";
 import { parseExaBlocks, type SearchItem } from "./parse.ts";
 
 export const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
@@ -103,6 +109,8 @@ export async function exaCallToolText(
     deadline,
     null,
   );
+  const initializeResponse = responseFromResult(initialized, INITIALIZE_ID);
+  if ("error" in initializeResponse) throw invalidResponse();
   const sessionId = initialized.headers.get("mcp-session-id");
 
   await postJsonRpc(
@@ -127,7 +135,7 @@ export async function exaCallToolText(
     sessionId,
   );
 
-  return toolTextFromResponse(responseFromResult(toolsCall));
+  return toolTextFromResponse(responseFromResult(toolsCall, TOOL_CALL_ID));
 }
 
 export async function exaSearch(
@@ -152,6 +160,7 @@ async function postJsonRpc(
   deadline: number,
   sessionId: string | null,
 ): Promise<RequestResult> {
+  if (opts.signal?.aborted) throw new CancelledError();
   const remaining = deadline - Date.now();
   if (remaining <= 0) throw new RequestError("timeout");
 
@@ -180,11 +189,14 @@ async function postJsonRpc(
   return result;
 }
 
-function responseFromResult(result: RequestResult): Record<string, unknown> {
+function responseFromResult(
+  result: RequestResult,
+  expectedId: number,
+): Record<string, unknown> {
   let response: unknown;
 
   if (result.contentType.toLowerCase().includes("text/event-stream")) {
-    response = findResponse(parseSseEvents(result.body), TOOL_CALL_ID);
+    response = findResponse(parseSseEvents(result.body), expectedId);
   } else {
     let parsed: unknown;
     try {
@@ -192,7 +204,7 @@ function responseFromResult(result: RequestResult): Record<string, unknown> {
     } catch {
       throw invalidResponse();
     }
-    response = findResponse(Array.isArray(parsed) ? parsed : [parsed], TOOL_CALL_ID);
+    response = findResponse(Array.isArray(parsed) ? parsed : [parsed], expectedId);
   }
 
   if (!isRecord(response)) throw invalidResponse();

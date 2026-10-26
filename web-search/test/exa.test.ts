@@ -267,6 +267,66 @@ test("a tool result flagged isError is invalid despite carrying text", async () 
   );
 });
 
+test("an initialize response carrying a JSON-RPC error is invalid", async () => {
+  const stub = makeStub([
+    () =>
+      new Response(
+        JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: "no" } }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json", "mcp-session-id": "sess-1" },
+        },
+      ),
+  ]);
+
+  await expectReason(exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl }), "invalid response");
+  assert.equal(stub.calls.length, 1);
+});
+
+test("an initialize response with a mismatched id is invalid", async () => {
+  const stub = makeStub([
+    () =>
+      new Response('{"jsonrpc":"2.0","id":99,"result":{}}', {
+        status: 200,
+        headers: { "content-type": "application/json", "mcp-session-id": "sess-1" },
+      }),
+  ]);
+
+  await expectReason(exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl }), "invalid response");
+  assert.equal(stub.calls.length, 1);
+});
+
+test("a pre-aborted caller signal is cancelled before the budget and any fetch", async () => {
+  const stub = exaStub(() =>
+    toolCallResponse(toolResultEvent(2, { content: [{ type: "text", text: EXA_TEXT }] })),
+  );
+  const controller = new AbortController();
+  controller.abort();
+
+  const realNow = Date.now;
+  const start = realNow();
+  let nowCalls = 0;
+  Date.now = () => {
+    nowCalls += 1;
+    return nowCalls === 1 ? start : start + EXA_TIMEOUT_MS + 1;
+  };
+
+  try {
+    await assert.rejects(
+      exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl, signal: controller.signal }),
+      (error: unknown) => {
+        assert.ok(error instanceof CancelledError, `expected CancelledError, got ${String(error)}`);
+        assert.equal(error.reason, "cancelled");
+        assert.equal(error.message, "cancelled");
+        return true;
+      },
+    );
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal(stub.calls.length, 0);
+});
+
 test("an empty parsed result set resolves to an empty array", async () => {
   const stub = exaStub(() => toolCallResponse(toolResultEvent(2, {
     content: [{ type: "text", text: "no blocks here" }],
