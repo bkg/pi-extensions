@@ -6,6 +6,7 @@ const ACCEPTED = [
   "https://example.com/a/b?c=d#e",
   "http://example.com/",
   "https://sub.example.co.uk/x y",
+  "http://[::ffff:8.8.8.8]/",
 ] as const;
 
 const REJECTED: ReadonlyArray<readonly [raw: string, message: string]> = [
@@ -39,6 +40,7 @@ const REJECTED: ReadonlyArray<readonly [raw: string, message: string]> = [
   ["http://[::1]/", "local and private addresses are not allowed"],
   ["http://[::]/", "local and private addresses are not allowed"],
   ["http://[::ffff:127.0.0.1]/", "local and private addresses are not allowed"],
+  ["http://[::ffff:10.0.0.1]/", "local and private addresses are not allowed"],
   ["http://[fc00::1]/", "local and private addresses are not allowed"],
   ["http://[fd00::1]/", "local and private addresses are not allowed"],
   ["http://[fe80::1]/", "local and private addresses are not allowed"],

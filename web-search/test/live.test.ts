@@ -20,6 +20,9 @@ function assertFetchEnvelope(text: string): void {
 test("web_search returns real results", { skip: !live }, async () => {
   const { data } = await runSearch("Node.js latest LTS", 5);
 
+  // The primary rail must be the one that answered; a silent Bing fallback
+  // would hide an Exa format change or outage behind a passing test.
+  assert.equal(data.provider, "exa");
   assert.ok(
     data.results.length >= 3,
     `expected at least 3 results, got ${data.results.length}`,
@@ -70,5 +73,10 @@ async function assertMarkdownFetch(url: string, expectMarker: boolean): Promise<
 
 test("web_fetch handles a Cloudflare page and a PDF", { skip: !live }, async () => {
   await assertMarkdownFetch("https://www.cloudflare.com/", true);
-  await assertMarkdownFetch("https://arxiv.org/pdf/1706.03762", false);
+  // Jina can block a whole domain for abuse (arxiv.org was blocked once), so
+  // tie the live suite to a stable public PDF instead of one publisher.
+  await assertMarkdownFetch(
+    "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+    false,
+  );
 });

@@ -85,11 +85,13 @@ policy if that matters for your use. Search queries similarly go to Exa, and to
 Bing only when Exa fails.
 
 The local URL check rejects non-`http(s)` schemes, embedded credentials,
-`localhost`/`*.localhost`, and literal local, private, link-local, multicast, and
-reserved IPv4 ranges, plus loopback/unspecified/ULA/link-local IPv6 and private
-IPv4-mapped IPv6 (including alternate numeric spellings). DNS names are not
-resolved locally because Jina fetches from its own network; that check is
-hygiene, not a guarantee against name-based bypasses.
+`localhost`/`*.localhost`, and these literal IPv4 ranges: `0.0.0.0/8`,
+`10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`,
+`172.16.0.0/12`, `192.0.0.0/24`, `192.168.0.0/16`, `198.18.0.0/15`,
+`224.0.0.0/4`, and `240.0.0.0/4`; plus loopback/unspecified/ULA/link-local
+IPv6 and private IPv4-mapped IPv6 (including alternate numeric spellings).
+DNS names are not resolved locally because Jina fetches from its own network;
+that check is hygiene, not a guarantee against name-based bypasses.
 
 The extension itself makes no filesystem writes, spawns no subprocesses, uses no
 `eval`/`new Function`/dynamic import, and sends no telemetry. It uses `fetch`
@@ -212,7 +214,7 @@ LIVE=1 pnpm test # opt-in; requires network
 The default suite uses injected/fixture `fetch` implementations and does not
 touch the network: 97 tests, 93 pass, 4 live tests skipped. `LIVE=1` runs all
 97, including real Exa, forced-Exa-failure Bing, `example.com`, a Cloudflare
-page, and an arXiv PDF; it passed 97/97 on 2026-10-26. `pnpm typecheck` runs
+page, and a PDF; it passed 97/97 on 2026-10-27. `pnpm typecheck` runs
 `tsc --noEmit` and exits 0.
 
 The declaration measurement helper is not a test; load it with `-e` and read
@@ -227,14 +229,15 @@ pi -p --no-extensions -e ./web-search/index.ts -e ./web-search/test/measure.ts "
 ## Acceptance evidence
 
 Each item from the design spec's acceptance checklist, with the evidence
-recorded for this implementation (2026-10-26). The spec itself is unchanged.
+recorded for this implementation (2026-10-26; review re-run 2026-10-27). The
+spec itself is unchanged.
 
 | Checklist item | Evidence |
 | --- | --- |
 | Both tools work keyless with no environment variables. | `pi -p --no-extensions -e ./web-search/index.ts "Use web_search … and then web_fetch …"` exited 0 with no API key or env var; JSON-mode output contained `tool_execution_start`/`tool_execution_end` for both `web_search` and `web_fetch`. Live tests `web_search returns real results` and `web_fetch handles a normal page` passed. |
 | Search returns raw ranked titles/URLs/snippets, not a synthesized answer. | Unit test `formatSearchBody formats entries and reports zero results`; live test `web_search returns real results` returned provider `exa` with 5 ordered title/URL/snippet entries. The production search path only calls providers and formats their items; it makes no model call. |
 | Exa → Bing fallback works when Exa is forced to fail. | Unit test `runSearch falls back to Bing when Exa fails and when Exa returns zero`; live test `forced Exa failure returns Bing results` passed using the `fetchImpl` injection seam (no production fallback flag). |
-| Fetch handles a normal page, a Cloudflare page, and a PDF via Jina. | Live tests `web_fetch handles a normal page` (`https://example.com`) and `web_fetch handles a Cloudflare page and a PDF` (`https://www.cloudflare.com/` and `https://arxiv.org/pdf/1706.03762`) both passed. |
+| Fetch handles a normal page, a Cloudflare page, and a PDF via Jina. | Live tests `web_fetch handles a normal page` (`https://example.com`) and `web_fetch handles a Cloudflare page and a PDF` (`https://www.cloudflare.com/` and `https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf`) both passed. |
 | Declarations < 500 chars each and < 1,000 combined; snippets + guidelines < 300 chars. | `test/measure.ts` read from `pi.getAllTools()`: `web_search` 481, `web_fetch` 494, combined 975. Unit tests `tool declarations fit the character budget` and `snippets and guidelines fit the 300 character budget` pass; the latter measures 229 (230 if all four strings are joined with spaces). The helper measures `promptGuidelines` as 97 + 87 = 184 because `ToolInfo` does not expose `promptSnippet`. |
 | `structuredContent` matches `outputSchema` for both tools. | Unit test `structuredContent matches the declared outputSchema` walks both returned objects against their declared schemas, including the fetch and search arrays/fields. |
 | No writes, no subprocess, no eval, no dynamic import, no telemetry. | A `--no-session` smoke run left the repo root unchanged and added no extension-created file under `~/.pi/agent` (only pi's own session/serving bookkeeping moved). A static search of the production modules (`web-search/*.ts`, excluding the stderr-only measurement helper) found no `child_process`, `eval(`, `new Function`, dynamic `import(`, stdout logging, filesystem write APIs, or telemetry. The extension uses only `fetch` and in-memory state. |

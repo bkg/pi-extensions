@@ -1,27 +1,32 @@
-# Two pi extensions: plan-gate + subagent
+# Three pi extensions: plan-gate, subagent, web-search
 
-This tree holds the plan-gate project's two extensions, meant to be loaded
-together:
+This tree holds three pi extension packages. The plan-gate pair is meant to be
+loaded together; `web-search` is independent.
 
 | Directory | What it is |
 | --- | --- |
 | [`plan-gate/`](plan-gate/) | enforced plan-first editing: non-trivial tasks must create a plan with the `plan` tool before any `edit`/`write` runs; trivial tasks declare an exemption; the settle gate forces requirement verification before a run ends; the plan survives branch switches (rebuilt from the session). |
 | [`subagent/`](subagent/) | task delegation: spawns isolated `pi` child processes for `scout`/`planner`/`worker`/`reviewer` agents (bundled at lowest precedence), dispatching in single, parallel, or chain mode. |
+| [`web-search/`](web-search/) | keyless web tools: `web_search` (Exa free search, Bing RSS fallback) and `web_fetch` (Jina Reader markdown), with model-facing results wrapped as untrusted data. |
 
-## Install (both extensions)
+## Install
 
-Load both by repeating the `--extension`/`-e` flag:
+Load the plan-gate pair by repeating the `--extension`/`-e` flag:
 
 ```bash
 pi --extension /work/plan-gate --extension /work/subagent
 ```
 
-Or install them permanently by symlinking both into your agent extensions dir:
+Or install the pair permanently by symlinking both into your agent extensions dir:
 
 ```bash
 ln -s /work/plan-gate ~/.pi/agent/extensions/plan-gate
 ln -s /work/subagent ~/.pi/agent/extensions/subagent
 ```
+
+`web-search` is independent. Load it with `--extension /work/web-search`, or
+follow [its README](web-search/README.md) for permanent install, permissions,
+and rollback.
 
 ## How they interact
 
@@ -75,6 +80,11 @@ cd plan-gate && pnpm run e2e          # real pi runs against sandbox dirs (needs
 
 cd subagent && pnpm test              # unit suite (agent discovery, bundling, precedence)
 cd subagent && pnpm run typecheck
+
+cd web-search && pnpm install         # once
+cd web-search && pnpm test            # unit suite (fixtures, no network)
+cd web-search && pnpm run typecheck
+cd web-search && LIVE=1 pnpm test     # opt-in live tests (network)
 ```
 
 The plan-gate e2e harness (`plan-gate/test/e2e.mjs`, plain node, no deps) runs
