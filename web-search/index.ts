@@ -68,12 +68,7 @@ export const webSearchTool: ToolDefinition<typeof SearchParams, SearchData> = {
     });
     return {
       content: [{ type: "text", text }],
-      // A plain-object copy keeps structuredContent assignable to JsonValue;
-      // the interfaces stay the source of truth for both fields.
-      structuredContent: {
-        ...data,
-        results: data.results.map((item) => ({ ...item })),
-      },
+      structuredContent: data,
       details: data,
     };
   },
@@ -98,7 +93,7 @@ export const webFetchTool: ToolDefinition<typeof FetchParams, FetchData> = {
     });
     return {
       content: [{ type: "text", text }],
-      structuredContent: { ...data },
+      structuredContent: data,
       details: data,
     };
   },

@@ -2,17 +2,18 @@ import { bingSearch } from "./bing.ts";
 import { exaSearch } from "./exa.ts";
 import { CancelledError, RequestError, type FetchImpl } from "./http.ts";
 import {
+  clampInteger,
   collapseWhitespace,
   truncateCodePoints,
   type SearchItem,
 } from "./parse.ts";
 import { wrapUntrusted } from "./untrusted.ts";
 
-export interface SearchData {
+export type SearchData = {
   provider: "exa" | "bing";
   query: string;
   results: SearchItem[];
-}
+};
 
 export interface SearchRunOptions {
   fetchImpl?: FetchImpl;
@@ -61,7 +62,12 @@ export async function runSearch(
   } catch (error) {
     throw new Error(`Web search failed: ${validationMessage(error)}`);
   }
-  const limit = clampMaxResults(maxResults);
+  const limit = clampInteger(
+    maxResults,
+    SEARCH_MIN_RESULTS,
+    SEARCH_MAX_RESULTS_LIMIT,
+    SEARCH_DEFAULT_MAX_RESULTS,
+  );
 
   // The chain is strictly sequential and never mixes providers: the first
   // provider that returns at least one item supplies the whole result.
@@ -150,16 +156,6 @@ function failureReason(error: unknown): string {
 
 function validationMessage(error: unknown): string {
   return error instanceof Error ? error.message : "invalid query";
-}
-
-function clampMaxResults(maxResults: number | undefined): number {
-  if (maxResults === undefined || !Number.isFinite(maxResults)) {
-    return SEARCH_DEFAULT_MAX_RESULTS;
-  }
-  const floored = Math.floor(maxResults);
-  if (floored < SEARCH_MIN_RESULTS) return SEARCH_MIN_RESULTS;
-  if (floored > SEARCH_MAX_RESULTS_LIMIT) return SEARCH_MAX_RESULTS_LIMIT;
-  return floored;
 }
 
 function formatResult(

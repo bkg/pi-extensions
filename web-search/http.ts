@@ -63,8 +63,7 @@ export async function request(
   void aborted.catch(() => {});
 
   const onAbort = () => rejectAbort(abortReason(options.signal));
-  if (signal.aborted) onAbort();
-  else signal.addEventListener("abort", onAbort, { once: true });
+  signal.addEventListener("abort", onAbort, { once: true });
 
   const timer = setTimeout(
     () => {
@@ -94,7 +93,7 @@ async function run(
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   let currentUrl = initialUrl;
 
-  for (let hop = 0; hop < MAX_REQUESTS; hop += 1) {
+  for (let hop = 0; ; hop += 1) {
     if (signal.aborted) throw abortReason(options.signal);
     if (Date.now() >= deadline) throw new RequestError("timeout");
 
@@ -139,8 +138,6 @@ async function run(
       headers: response.headers,
     };
   }
-
-  throw new RequestError("too many redirects");
 }
 
 function isRedirect(status: number): boolean {

@@ -5,7 +5,11 @@ import {
   type FetchImpl,
   type RequestResult,
 } from "./http.ts";
-import { truncateCodePoints } from "./parse.ts";
+import {
+  clampInteger,
+  countCodePoints,
+  truncateCodePoints,
+} from "./parse.ts";
 import { wrapUntrusted } from "./untrusted.ts";
 import { validateFetchUrl } from "./url-safety.ts";
 
@@ -13,12 +17,12 @@ export const JINA_BASE = "https://r.jina.ai/";
 export const FETCH_TIMEOUT_MS = 45_000;
 export const FETCH_MAX_BYTES = 10 * 1024 * 1024;
 
-export interface FetchData {
+export type FetchData = {
   url: string;
   title: string;
   chars: number;
   truncated: boolean;
-}
+};
 
 export interface FetchRunOptions {
   fetchImpl?: FetchImpl;
@@ -47,7 +51,12 @@ export async function runFetch(
   } catch (error) {
     throw new Error(`Web fetch failed: ${validationMessage(error)}`);
   }
-  const limit = clampMaxChars(maxChars);
+  const limit = clampInteger(
+    maxChars,
+    FETCH_MIN_MAX_CHARS,
+    FETCH_MAX_MAX_CHARS,
+    FETCH_DEFAULT_MAX_CHARS,
+  );
 
   // `request` owns redirects, the timeout, and the body cap. Cancellation is
   // deliberately rethrown untouched; every other failure becomes a fixed
@@ -98,16 +107,6 @@ export async function runFetch(
 
 function validationMessage(error: unknown): string {
   return error instanceof Error ? error.message : "invalid URL";
-}
-
-function clampMaxChars(value: number | undefined): number {
-  if (value === undefined || Number.isNaN(value)) {
-    return FETCH_DEFAULT_MAX_CHARS;
-  }
-  const floored = Math.floor(value);
-  if (floored < FETCH_MIN_MAX_CHARS) return FETCH_MIN_MAX_CHARS;
-  if (floored > FETCH_MAX_MAX_CHARS) return FETCH_MAX_MAX_CHARS;
-  return floored;
 }
 
 function transportMessage(error: unknown): string {
@@ -190,8 +189,4 @@ function parseHeader(body: string): JinaHeader | null {
   }
 
   return null;
-}
-
-function countCodePoints(text: string): number {
-  return [...text].length;
 }

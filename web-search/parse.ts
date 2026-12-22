@@ -1,8 +1,8 @@
-export interface SearchItem {
+export type SearchItem = {
   title: string;
   url: string;
   snippet: string;
-}
+};
 
 const MAX_ENTITY_BODY_LENGTH = 32;
 const MAX_EXA_ITEMS = 10;
@@ -189,16 +189,38 @@ export function truncateCodePoints(text: string, max: number): string {
   let count = 0;
   let i = 0;
   while (i < text.length && count < max) {
-    const code = text.charCodeAt(i);
-    if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1);
-      i += next >= 0xdc00 && next <= 0xdfff ? 2 : 1;
-    } else {
-      i += 1;
-    }
+    i += codePointSize(text, i);
     count++;
   }
   return text.slice(0, i);
+}
+
+function codePointSize(text: string, index: number): number {
+  const code = text.charCodeAt(index);
+  if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+    const next = text.charCodeAt(index + 1);
+    if (next >= 0xdc00 && next <= 0xdfff) return 2;
+  }
+  return 1;
+}
+
+export function countCodePoints(text: string): number {
+  let count = 0;
+  for (let i = 0; i < text.length; i += codePointSize(text, i)) count++;
+  return count;
+}
+
+export function clampInteger(
+  value: number | undefined,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  const floored = Math.floor(value);
+  if (floored < min) return min;
+  if (floored > max) return max;
+  return floored;
 }
 
 export function parseExaBlocks(text: string): SearchItem[] {
