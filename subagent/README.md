@@ -63,9 +63,11 @@ skip the dialog.
 ## Shared-working-tree limitation
 
 All agents run on the **host working tree**: they are not sandboxed, and a
-child's `cwd` defaults to the dispatching session's directory. Files created or
-modified by one child (or by the dispatcher) are immediately visible to every
-other child. There is no merge step and no arbitration of overlapping writes.
+child's `cwd` defaults to the dispatching session's directory. Children are
+regular pi processes: they load your globally installed extensions and do not
+inherit `--extension` flags given to the dispatcher. Files created or modified
+by one child (or by the dispatcher) are immediately visible to every other
+child. There is no merge step and no arbitration of overlapping writes.
 
 Practical consequence: **parallel mode is for exploration and review only** —
 multiple `scout`/`planner`/`reviewer` runs are safe because they only read.
@@ -75,16 +77,16 @@ instead.
 
 ## Install
 
-For a single session:
+From the repository root, for a single session:
 
 ```bash
-pi --extension /path/to/subagent
+pi --extension ./subagent
 ```
 
 Permanently:
 
 ```bash
-ln -s /path/to/subagent ~/.pi/agent/extensions/subagent
+pi install ./subagent
 ```
 
 Then just ask: “use the subagent tool to delegate … to the worker”.

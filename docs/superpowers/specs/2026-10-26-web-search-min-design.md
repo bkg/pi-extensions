@@ -6,13 +6,14 @@ Location: `web-search/`
 
 ## Intent
 
-Close the "no web search tool" gap identified in `pi-package-research.md` with a
+Close the "no web search tool" gap identified in
+`docs/archive/pi-package-research.md` with a
 small, auditable pi extension: two tools, keyless, low token overhead, no HTML
 parsing in-process, no subprocesses, no credentials, and no writes.
 
 The immediate trigger was `pi-web-access` 0.44.0 charging ~2.75k tokens of tool
 definitions on every request. The alternatives surveyed in
-`HANDOFF-web-tools-alternatives.md` either needed API keys, pinned old pi APIs,
+`docs/archive/HANDOFF-web-tools-alternatives.md` either needed API keys, pinned old pi APIs,
 or carried a much larger trust surface. A static audit of the closest lean
 candidate, `@bytetrue/pi-web-search@0.6.1`, found no malware but confirmed a
 CPU DoS from quadratic HTML regexes (measured: 20 KB of `<` takes ~1.1 s; 200 KB
@@ -279,7 +280,7 @@ only (typechecking and tests); run `pnpm install` inside `web-search/` before
 running tests. pi's loader maps `@earendil-works/pi-ai` and
 `@earendil-works/pi-coding-agent` imports to its own host copies when it loads
 `./index.ts`, and the `pi -e` integration test is the acceptance gate that this
-mapping works. Use the same `tsconfig.json` settings as `plan-gate/`.
+mapping works.
 
 - `index.ts` imports only types from `@earendil-works/pi-coding-agent` and the
   `Type` schema builder from `@earendil-works/pi-ai` (both host-provided);
