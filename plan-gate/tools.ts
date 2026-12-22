@@ -13,17 +13,38 @@ import {
   type StepStatus,
 } from "./state.ts";
 
-export const PLAN_OPS = ["create", "set_step", "set_requirement", "finish", "abandon", "exempt"] as const;
+export const PLAN_OPS = [
+  "create",
+  "set_step",
+  "set_requirement",
+  "finish",
+  "abandon",
+  "exempt",
+] as const;
 
 export const PlanParams = Type.Object({
   op: StringEnum(PLAN_OPS),
   goal: Type.Optional(Type.String({ description: "Goal (create)" })),
-  requirements: Type.Optional(Type.Array(Type.String(), { description: "Verifiable requirement texts (create)" })),
-  steps: Type.Optional(Type.Array(Type.String(), { description: "Ordered step texts (create)" })),
-  id: Type.Optional(Type.Number({ description: "Requirement/step id (set_*)" })),
-  status: Type.Optional(StringEnum(["pending", "in_progress", "done", "skipped", "met", "failed"])),
-  evidence: Type.Optional(Type.String({ description: "Required when marking a requirement met" })),
-  reason: Type.Optional(Type.String({ description: "Reason (abandon/exempt)" })),
+  requirements: Type.Optional(
+    Type.Array(Type.String(), {
+      description: "Verifiable requirement texts (create)",
+    }),
+  ),
+  steps: Type.Optional(
+    Type.Array(Type.String(), { description: "Ordered step texts (create)" }),
+  ),
+  id: Type.Optional(
+    Type.Number({ description: "Requirement/step id (set_*)" }),
+  ),
+  status: Type.Optional(
+    StringEnum(["pending", "in_progress", "done", "skipped", "met", "failed"]),
+  ),
+  evidence: Type.Optional(
+    Type.String({ description: "Required when marking a requirement met" }),
+  ),
+  reason: Type.Optional(
+    Type.String({ description: "Reason (abandon/exempt)" }),
+  ),
 });
 
 export const PLAN_TOOL_DESCRIPTION =
@@ -55,10 +76,17 @@ function isUnresolved(r: Requirement): boolean {
   return r.status === "pending" || (r.status === "met" && !hasEvidence(r));
 }
 
-export function executePlanOp(state: GateState, params: PlanParamsType): PlanOpResult {
+export function executePlanOp(
+  state: GateState,
+  params: PlanParamsType,
+): PlanOpResult {
   switch (params.op) {
     case "create": {
-      if (params.goal === undefined || params.requirements === undefined || params.steps === undefined) {
+      if (
+        params.goal === undefined ||
+        params.requirements === undefined ||
+        params.steps === undefined
+      ) {
         const missing = [
           ...(params.goal === undefined ? ["goal"] : []),
           ...(params.requirements === undefined ? ["requirements"] : []),
@@ -66,7 +94,12 @@ export function executePlanOp(state: GateState, params: PlanParamsType): PlanOpR
         ];
         throw new Error(`op:"create" requires ${missing.join(", ")}`);
       }
-      const next = createPlan(state, params.goal, params.requirements, params.steps);
+      const next = createPlan(
+        state,
+        params.goal,
+        params.requirements,
+        params.steps,
+      );
       return {
         next,
         summary: `Plan created: "${params.goal}" — ${params.requirements.length} requirements, ${params.steps.length} steps. Editing is now unblocked.`,
@@ -82,7 +115,9 @@ export function executePlanOp(state: GateState, params: PlanParamsType): PlanOpR
         throw new Error(`op:"set_step" requires ${missing.join(", ")}`);
       }
       if (params.status === "met" || params.status === "failed") {
-        throw new Error('"met"/"failed" are requirement statuses, not step statuses');
+        throw new Error(
+          '"met"/"failed" are requirement statuses, not step statuses',
+        );
       }
       const next = setStepStatus(state, params.id, params.status);
       return { next, summary: `Step #${params.id} → ${params.status}.` };
@@ -96,10 +131,21 @@ export function executePlanOp(state: GateState, params: PlanParamsType): PlanOpR
         ];
         throw new Error(`op:"set_requirement" requires ${missing.join(", ")}`);
       }
-      if (params.status === "in_progress" || params.status === "done" || params.status === "skipped") {
-        throw new Error(`"${params.status}" is a step status, not a requirement status`);
+      if (
+        params.status === "in_progress" ||
+        params.status === "done" ||
+        params.status === "skipped"
+      ) {
+        throw new Error(
+          `"${params.status}" is a step status, not a requirement status`,
+        );
       }
-      const next = setRequirementStatus(state, params.id, params.status, params.evidence);
+      const next = setRequirementStatus(
+        state,
+        params.id,
+        params.status,
+        params.evidence,
+      );
       const summary =
         params.status === "met"
           ? `Requirement #${params.id} marked met (evidence: "${params.evidence}").`
@@ -109,7 +155,8 @@ export function executePlanOp(state: GateState, params: PlanParamsType): PlanOpR
 
     case "finish": {
       const next = requestFinish(state);
-      const unresolved = next.plan?.requirements.filter(isUnresolved).length ?? 0;
+      const unresolved =
+        next.plan?.requirements.filter(isUnresolved).length ?? 0;
       const summary =
         unresolved === 0
           ? "Finish requested. All requirements resolved."

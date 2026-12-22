@@ -47,7 +47,8 @@ function makeStub(handlers: { exa?: Responder; bing?: Responder }): Stub {
       return await handlers.exa(call);
     }
     if (isBingCall(call)) {
-      if (handlers.bing === undefined) throw new Error("unexpected Bing request");
+      if (handlers.bing === undefined)
+        throw new Error("unexpected Bing request");
       return await handlers.bing(call);
     }
     throw new Error("unexpected request");
@@ -67,7 +68,10 @@ function exaServer(tool: Responder): Responder {
       case "initialize":
         return new Response('{"jsonrpc":"2.0","id":1,"result":{}}', {
           status: 200,
-          headers: { "content-type": "application/json", "mcp-session-id": "sess-1" },
+          headers: {
+            "content-type": "application/json",
+            "mcp-session-id": "sess-1",
+          },
         });
       case "notifications/initialized":
         return new Response(null, { status: 202 });
@@ -101,10 +105,13 @@ function bingResponse(items: SearchItem[]): Response {
         `<item><title>${item.title}</title><link>${item.url}</link><description>${item.snippet}</description></item>`,
     )
     .join("");
-  return new Response(`<rss><channel><title>Bing</title>${entries}</channel></rss>`, {
-    status: 200,
-    headers: { "content-type": "application/rss+xml" },
-  });
+  return new Response(
+    `<rss><channel><title>Bing</title>${entries}</channel></rss>`,
+    {
+      status: 200,
+      headers: { "content-type": "application/rss+xml" },
+    },
+  );
 }
 
 // A Response-shaped object that fails with a plain Error (not a RequestError)
@@ -122,7 +129,9 @@ function throwingResponse(): Response {
 }
 
 function toolCallArguments(stub: Stub): Record<string, unknown> {
-  const call = stub.calls.find((entry) => entry.body?.includes('"tools/call"') === true);
+  const call = stub.calls.find(
+    (entry) => entry.body?.includes('"tools/call"') === true,
+  );
   assert.ok(call, "no tools/call request");
   const payload: unknown = JSON.parse(call.body ?? "");
   assert.ok(isRecord(payload));
@@ -131,7 +140,10 @@ function toolCallArguments(stub: Stub): Record<string, unknown> {
   return payload.params.arguments;
 }
 
-async function expectMessage(promise: Promise<unknown>, message: string): Promise<void> {
+async function expectMessage(
+  promise: Promise<unknown>,
+  message: string,
+): Promise<void> {
   await assert.rejects(promise, (error: unknown) => {
     assert.ok(error instanceof Error, `expected Error, got ${String(error)}`);
     assert.equal(error.message, message);
@@ -180,12 +192,27 @@ test("validateQuery trims then enforces the limits", () => {
   assert.equal(validateQuery("\n\t node lts \r\n"), "node lts");
   assert.throws(() => validateQuery(""), /query is empty/);
   assert.throws(() => validateQuery("   "), /query is empty/);
-  assert.throws(() => validateQuery("x".repeat(501)), /query exceeds 500 characters/);
+  assert.throws(
+    () => validateQuery("x".repeat(501)),
+    /query exceeds 500 characters/,
+  );
   assert.equal(validateQuery("x".repeat(500)), "x".repeat(500));
-  assert.throws(() => validateQuery("a\u0000b"), /query contains control characters/);
-  assert.throws(() => validateQuery("a\nb"), /query contains control characters/);
-  assert.throws(() => validateQuery("a\tb"), /query contains control characters/);
-  assert.throws(() => validateQuery("a\u007fb"), /query contains control characters/);
+  assert.throws(
+    () => validateQuery("a\u0000b"),
+    /query contains control characters/,
+  );
+  assert.throws(
+    () => validateQuery("a\nb"),
+    /query contains control characters/,
+  );
+  assert.throws(
+    () => validateQuery("a\tb"),
+    /query contains control characters/,
+  );
+  assert.throws(
+    () => validateQuery("a\u007fb"),
+    /query contains control characters/,
+  );
 });
 
 test("runSearch validates before making any network call", async () => {
@@ -213,7 +240,9 @@ test("runSearch stops at Exa when Exa succeeds", async () => {
     bing: () => bingResponse(BING_THREE),
   });
 
-  const result = await runSearch("  node lts  ", 5, { fetchImpl: stub.fetchImpl });
+  const result = await runSearch("  node lts  ", 5, {
+    fetchImpl: stub.fetchImpl,
+  });
 
   assert.equal(result.data.provider, "exa");
   assert.equal(result.data.query, "node lts");
@@ -237,7 +266,11 @@ test("runSearch returns a single Exa result without padding or fallback", async 
   assert.equal(result.data.provider, "exa");
   assert.equal(result.data.results.length, 1);
   assert.deepEqual(result.data.results, [
-    { title: "Only", url: "https://only.example/", snippet: "Just one result." },
+    {
+      title: "Only",
+      url: "https://only.example/",
+      snippet: "Just one result.",
+    },
   ]);
   assert.equal(stub.calls.filter(isBingCall).length, 0);
 });
@@ -247,7 +280,9 @@ test("runSearch falls back to Bing when Exa fails and when Exa returns zero", as
     exa: exaServer(() => new Response("SENSITIVE-BODY", { status: 429 })),
     bing: () => bingResponse(BING_THREE),
   });
-  const fromRejection = await runSearch("q", 5, { fetchImpl: rejected.fetchImpl });
+  const fromRejection = await runSearch("q", 5, {
+    fetchImpl: rejected.fetchImpl,
+  });
   assert.equal(fromRejection.data.provider, "bing");
   assert.deepEqual(fromRejection.data.results, BING_THREE);
   assert.match(fromRejection.text, /provider: bing, 3 results/);
@@ -265,7 +300,9 @@ test("runSearch falls back to Bing when Exa fails and when Exa returns zero", as
     exa: exaServer(() => exaToolResponse("no parseable blocks here")),
     bing: () => bingResponse(BING_THREE),
   });
-  const fromEmpty = await runSearch("q", 5, { fetchImpl: unparseable.fetchImpl });
+  const fromEmpty = await runSearch("q", 5, {
+    fetchImpl: unparseable.fetchImpl,
+  });
   assert.equal(fromEmpty.data.provider, "bing");
   assert.deepEqual(fromEmpty.data.results, BING_THREE);
 });
@@ -310,7 +347,10 @@ test("runSearch reports a Bing timeout in the combined error", async (t) => {
   await bingStartedPromise;
   t.mock.timers.tick(15_000);
 
-  await expectMessage(pending, "Web search failed: Exa (no results); Bing (timeout)");
+  await expectMessage(
+    pending,
+    "Web search failed: Exa (no results); Bing (timeout)",
+  );
 });
 
 test("runSearch rethrows Exa cancellation without falling back to Bing", async () => {
@@ -327,12 +367,18 @@ test("runSearch rethrows Exa cancellation without falling back to Bing", async (
   });
 
   const controller = new AbortController();
-  const pending = runSearch("q", 5, { fetchImpl: stub.fetchImpl, signal: controller.signal });
+  const pending = runSearch("q", 5, {
+    fetchImpl: stub.fetchImpl,
+    signal: controller.signal,
+  });
   await exaStartedPromise;
   controller.abort();
 
   await assert.rejects(pending, (error: unknown) => {
-    assert.ok(error instanceof CancelledError, `expected CancelledError, got ${String(error)}`);
+    assert.ok(
+      error instanceof CancelledError,
+      `expected CancelledError, got ${String(error)}`,
+    );
     assert.equal(error.message, "cancelled");
     return true;
   });
@@ -355,12 +401,18 @@ test("runSearch rethrows a Bing cancellation as cancellation", async () => {
   });
 
   const controller = new AbortController();
-  const pending = runSearch("q", 5, { fetchImpl: stub.fetchImpl, signal: controller.signal });
+  const pending = runSearch("q", 5, {
+    fetchImpl: stub.fetchImpl,
+    signal: controller.signal,
+  });
   await bingStartedPromise;
   controller.abort();
 
   await assert.rejects(pending, (error: unknown) => {
-    assert.ok(error instanceof CancelledError, `expected CancelledError, got ${String(error)}`);
+    assert.ok(
+      error instanceof CancelledError,
+      `expected CancelledError, got ${String(error)}`,
+    );
     assert.equal(error.message, "cancelled");
     return true;
   });
@@ -424,7 +476,10 @@ test("formatSearchBody caps header plus entries before the omission marker", () 
   assert.ok(firstNewline > 0);
   const header = content.slice(0, firstNewline);
   const included = content.slice(firstNewline + 1).split("\n\n").length;
-  assert.equal(header, `Web search results for "q" (provider: exa, ${included} results):`);
+  assert.equal(
+    header,
+    `Web search results for "q" (provider: exa, ${included} results):`,
+  );
   assert.ok(included > 0 && included < items.length);
   assert.equal(Number(marker[1]), items.length - included);
 
@@ -434,7 +489,10 @@ test("formatSearchBody caps header plus entries before the omission marker", () 
   const nextEntry = `${included + 1}. ${next.title}\n   ${next.url}\n   ${next.snippet}`;
   const nextHeader = `Web search results for "q" (provider: exa, ${included + 1} results):`;
   assert.ok(
-    nextHeader.length + (content.length - header.length) + 2 + nextEntry.length >
+    nextHeader.length +
+      (content.length - header.length) +
+      2 +
+      nextEntry.length >
       SEARCH_MAX_OUTPUT_CHARS,
   );
 });
@@ -442,10 +500,13 @@ test("formatSearchBody caps header plus entries before the omission marker", () 
 test("runSearch output is nonce-framed and mirrors structuredContent", async () => {
   const stub = makeStub({ exa: exaServer(() => exaToolResponse(EXA_TWO)) });
 
-  const result = await runSearch("  node lts  ", 2, { fetchImpl: stub.fetchImpl });
-  const open = /^<untrusted_web_content kind="search" nonce="([0-9a-f]{16})">\n/.exec(
-    result.text,
-  );
+  const result = await runSearch("  node lts  ", 2, {
+    fetchImpl: stub.fetchImpl,
+  });
+  const open =
+    /^<untrusted_web_content kind="search" nonce="([0-9a-f]{16})">\n/.exec(
+      result.text,
+    );
   assert.ok(open, "missing or malformed opening frame");
 
   const expectedBody = formatSearchBody("node lts", "exa", EXA_RESULTS_TWO);
@@ -471,19 +532,28 @@ test("runSearch keeps every provider result in data when the text cap omits entr
     bing: () => bingResponse(items),
   });
 
-  const result = await runSearch("long query", 10, { fetchImpl: stub.fetchImpl });
+  const result = await runSearch("long query", 10, {
+    fetchImpl: stub.fetchImpl,
+  });
   assert.equal(result.data.provider, "bing");
   assert.equal(result.data.results.length, 10);
   assert.match(result.text, /\[\d+ more results omitted\]/);
 
-  const open = /^<untrusted_web_content kind="search" nonce="([0-9a-f]{16})">\n/.exec(
-    result.text,
-  );
+  const open =
+    /^<untrusted_web_content kind="search" nonce="([0-9a-f]{16})">\n/.exec(
+      result.text,
+    );
   assert.ok(open);
   const close = `\n</untrusted_web_content nonce="${open[1]}">`;
   assert.ok(result.text.endsWith(close));
-  const body = result.text.slice(open[0].length, result.text.length - close.length);
-  assert.equal(body, formatSearchBody("long query", "bing", result.data.results));
+  const body = result.text.slice(
+    open[0].length,
+    result.text.length - close.length,
+  );
+  assert.equal(
+    body,
+    formatSearchBody("long query", "bing", result.data.results),
+  );
 });
 
 test("max_results defaults to 5 and clamps to 1..10", async () => {
@@ -517,13 +587,27 @@ test("no search error message leaks a query or response body", async () => {
   const noNetwork = makeStub({});
   const validationErrors = [
     await captureError(runSearch("   ", 5, { fetchImpl: noNetwork.fetchImpl })),
-    await captureError(runSearch(`${query} `.repeat(60), 5, { fetchImpl: noNetwork.fetchImpl })),
-    await captureError(runSearch(`${query}\u0000`, 5, { fetchImpl: noNetwork.fetchImpl })),
+    await captureError(
+      runSearch(`${query} `.repeat(60), 5, { fetchImpl: noNetwork.fetchImpl }),
+    ),
+    await captureError(
+      runSearch(`${query}\u0000`, 5, { fetchImpl: noNetwork.fetchImpl }),
+    ),
   ];
   assert.equal(noNetwork.calls.length, 0);
   for (const error of validationErrors) {
-    for (const needle of [query, body, "mcp.exa.ai", "www.bing.com", "https://"]) {
-      assert.equal(error.message.includes(needle), false, `leaked ${needle}: ${error.message}`);
+    for (const needle of [
+      query,
+      body,
+      "mcp.exa.ai",
+      "www.bing.com",
+      "https://",
+    ]) {
+      assert.equal(
+        error.message.includes(needle),
+        false,
+        `leaked ${needle}: ${error.message}`,
+      );
     }
   }
 
@@ -534,7 +618,10 @@ test("no search error message leaks a query or response body", async () => {
   const providerError = await captureError(
     runSearch(query, 5, { fetchImpl: bothFail.fetchImpl }),
   );
-  assert.equal(providerError.message, "Web search failed: Exa (HTTP 500); Bing (HTTP 503)");
+  assert.equal(
+    providerError.message,
+    "Web search failed: Exa (HTTP 500); Bing (HTTP 503)",
+  );
   for (const needle of forbidden) {
     assert.equal(
       providerError.message.includes(needle),
@@ -551,8 +638,13 @@ test("no search error message leaks a query or response body", async () => {
       throw new Error(body);
     },
   });
-  const networkError = await captureError(runSearch(query, 5, { fetchImpl: throwing.fetchImpl }));
-  assert.equal(networkError.message, "Web search failed: Exa (network error); Bing (network error)");
+  const networkError = await captureError(
+    runSearch(query, 5, { fetchImpl: throwing.fetchImpl }),
+  );
+  assert.equal(
+    networkError.message,
+    "Web search failed: Exa (network error); Bing (network error)",
+  );
   for (const needle of forbidden) {
     assert.equal(
       networkError.message.includes(needle),
@@ -565,7 +657,9 @@ test("no search error message leaks a query or response body", async () => {
     exa: () => throwingResponse(),
     bing: () => throwingResponse(),
   });
-  const invalidError = await captureError(runSearch(query, 5, { fetchImpl: malformed.fetchImpl }));
+  const invalidError = await captureError(
+    runSearch(query, 5, { fetchImpl: malformed.fetchImpl }),
+  );
   assert.equal(
     invalidError.message,
     "Web search failed: Exa (invalid response); Bing (invalid response)",

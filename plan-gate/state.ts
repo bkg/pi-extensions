@@ -78,7 +78,11 @@ export function createPlan(
     exempt: null,
     plan: {
       goal,
-      requirements: requirements.map((text, i) => ({ id: i + 1, text, status: "pending" })),
+      requirements: requirements.map((text, i) => ({
+        id: i + 1,
+        text,
+        status: "pending",
+      })),
       steps: steps.map((text, i) => ({ id: i + 1, text, status: "pending" })),
       status: "active",
       finishRequested: false,
@@ -87,13 +91,19 @@ export function createPlan(
   };
 }
 
-export function setStepStatus(s: GateState, id: number, status: StepStatus): GateState {
+export function setStepStatus(
+  s: GateState,
+  id: number,
+  status: StepStatus,
+): GateState {
   const plan = requireActivePlan(s);
   const index = plan.steps.findIndex((step) => step.id === id);
   if (index === -1) {
     throw new Error(`No step #${id} (valid ids: 1..${plan.steps.length}).`);
   }
-  const steps = plan.steps.map((step, i) => (i === index ? { ...step, status } : step));
+  const steps = plan.steps.map((step, i) =>
+    i === index ? { ...step, status } : step,
+  );
   return { ...s, plan: { ...plan, steps } };
 }
 
@@ -106,7 +116,9 @@ export function setRequirementStatus(
   const plan = requireActivePlan(s);
   const index = plan.requirements.findIndex((req) => req.id === id);
   if (index === -1) {
-    throw new Error(`No requirement #${id} (valid ids: 1..${plan.requirements.length}).`);
+    throw new Error(
+      `No requirement #${id} (valid ids: 1..${plan.requirements.length}).`,
+    );
   }
   const evidenceText = typeof evidence === "string" ? evidence.trim() : "";
   if (status === "met" && evidenceText.length === 0) {
@@ -147,7 +159,9 @@ export function abandonPlan(s: GateState, reason: string): GateState {
 
 export function declareExempt(s: GateState, reason: string): GateState {
   if (activePlan(s) !== null) {
-    throw new Error("Cannot declare exempt while a plan is active. Finish or abandon the plan first.");
+    throw new Error(
+      "Cannot declare exempt while a plan is active. Finish or abandon the plan first.",
+    );
   }
   if (isBlank(reason)) {
     throw new Error("exempt requires a non-empty reason");

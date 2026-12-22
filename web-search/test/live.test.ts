@@ -28,7 +28,10 @@ test("web_search returns real results", { skip: !live }, async () => {
     `expected at least 3 results, got ${data.results.length}`,
   );
   for (const result of data.results) {
-    assert.ok(isHttpUrl(result.url), `result URL is not HTTP(S): ${result.url}`);
+    assert.ok(
+      isHttpUrl(result.url),
+      `result URL is not HTTP(S): ${result.url}`,
+    );
   }
 });
 
@@ -55,28 +58,41 @@ test("web_fetch handles a normal page", { skip: !live }, async () => {
   const { text, data } = await runFetch("https://example.com", 20_000);
 
   assert.ok(data.title.length > 0, "expected a non-empty page title");
-  assert.ok(text.includes("Markdown Content:"), "missing Markdown Content marker");
+  assert.ok(
+    text.includes("Markdown Content:"),
+    "missing Markdown Content marker",
+  );
   assert.equal(typeof data.truncated, "boolean");
   assert.ok(data.chars > 0, `expected chars > 0, got ${data.chars}`);
 });
 
-async function assertMarkdownFetch(url: string, expectMarker: boolean): Promise<void> {
+async function assertMarkdownFetch(
+  url: string,
+  expectMarker: boolean,
+): Promise<void> {
   const { text, data } = await runFetch(url, 20_000);
 
   assertFetchEnvelope(text);
   if (expectMarker) {
-    assert.ok(text.includes("Markdown Content:"), `${url}: missing Markdown Content marker`);
+    assert.ok(
+      text.includes("Markdown Content:"),
+      `${url}: missing Markdown Content marker`,
+    );
   }
   assert.equal(typeof data.truncated, "boolean");
   assert.ok(data.chars > 0, `${url}: expected chars > 0, got ${data.chars}`);
 }
 
-test("web_fetch handles a Cloudflare page and a PDF", { skip: !live }, async () => {
-  await assertMarkdownFetch("https://www.cloudflare.com/", true);
-  // Jina can block a whole domain for abuse (arxiv.org was blocked once), so
-  // tie the live suite to a stable public PDF instead of one publisher.
-  await assertMarkdownFetch(
-    "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
-    false,
-  );
-});
+test(
+  "web_fetch handles a Cloudflare page and a PDF",
+  { skip: !live },
+  async () => {
+    await assertMarkdownFetch("https://www.cloudflare.com/", true);
+    // Jina can block a whole domain for abuse (arxiv.org was blocked once), so
+    // tie the live suite to a stable public PDF instead of one publisher.
+    await assertMarkdownFetch(
+      "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+      false,
+    );
+  },
+);

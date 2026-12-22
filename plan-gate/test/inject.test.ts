@@ -1,8 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { initialGateState, createPlan, setStepStatus } from "../state.ts";
-import { buildGuidelineMessage, buildStatusMessage, prunePlanGateMessages,
-         GUIDELINE_CUSTOM_TYPE, STATUS_CUSTOM_TYPE } from "../inject.ts";
+import {
+  buildGuidelineMessage,
+  buildStatusMessage,
+  prunePlanGateMessages,
+  GUIDELINE_CUSTOM_TYPE,
+  STATUS_CUSTOM_TYPE,
+} from "../inject.ts";
 
 test("guideline message is stable, hidden, and names both obligations", () => {
   const m = buildGuidelineMessage();
@@ -16,7 +21,12 @@ test("guideline message is stable, hidden, and names both obligations", () => {
 
 test("status message: null without active plan, full content with one", () => {
   assert.equal(buildStatusMessage(initialGateState()), null);
-  let s = createPlan(initialGateState(), "Ship it", ["tests pass", "docs"], ["code", "verify"]);
+  let s = createPlan(
+    initialGateState(),
+    "Ship it",
+    ["tests pass", "docs"],
+    ["code", "verify"],
+  );
   s = setStepStatus(s, 1, "in_progress");
   const m = buildStatusMessage(s)!;
   assert.equal(m.customType, STATUS_CUSTOM_TYPE);
@@ -43,24 +53,57 @@ test("status message: done counts and none-remaining cases", () => {
 // latest one.
 test("prunePlanGateMessages keeps verify or foreign messages, drops ALL status copies", () => {
   type Msg = { role?: string; customType?: string; content?: string };
-  const verify: Msg = { role: "custom", customType: "plan-gate-verify", content: "verify instructions" };
-  const otherExt: Msg = { role: "custom", customType: "other-ext", content: "x" };
+  const verify: Msg = {
+    role: "custom",
+    customType: "plan-gate-verify",
+    content: "verify instructions",
+  };
+  const otherExt: Msg = {
+    role: "custom",
+    customType: "other-ext",
+    content: "x",
+  };
   const out = prunePlanGateMessages<Msg>([
     { role: "user" },
-    { role: "custom", customType: "plan-gate-status", content: "stale status 1" },
+    {
+      role: "custom",
+      customType: "plan-gate-status",
+      content: "stale status 1",
+    },
     { role: "assistant" },
     verify,
     otherExt,
-    { role: "custom", customType: "plan-gate-status", content: "stale status 2" },
+    {
+      role: "custom",
+      customType: "plan-gate-status",
+      content: "stale status 2",
+    },
   ]);
-  assert.deepEqual(out, [{ role: "user" }, { role: "assistant" }, verify, otherExt]);
+  assert.deepEqual(out, [
+    { role: "user" },
+    { role: "assistant" },
+    verify,
+    otherExt,
+  ]);
 });
 
 test("prunePlanGateMessages dedupes guideline copies to the latest only", () => {
   type Msg = { role?: string; customType?: string; content?: string };
-  const older: Msg = { role: "custom", customType: GUIDELINE_CUSTOM_TYPE, content: "old guideline" };
-  const older2: Msg = { role: "custom", customType: GUIDELINE_CUSTOM_TYPE, content: "another old guideline" };
-  const latest: Msg = { role: "custom", customType: GUIDELINE_CUSTOM_TYPE, content: "latest guideline" };
+  const older: Msg = {
+    role: "custom",
+    customType: GUIDELINE_CUSTOM_TYPE,
+    content: "old guideline",
+  };
+  const older2: Msg = {
+    role: "custom",
+    customType: GUIDELINE_CUSTOM_TYPE,
+    content: "another old guideline",
+  };
+  const latest: Msg = {
+    role: "custom",
+    customType: GUIDELINE_CUSTOM_TYPE,
+    content: "latest guideline",
+  };
   const out = prunePlanGateMessages<Msg>([
     { role: "user" },
     older,
@@ -73,10 +116,18 @@ test("prunePlanGateMessages dedupes guideline copies to the latest only", () => 
 
 test("prunePlanGateMessages keeps a single guideline untouched and tolerates nulls", () => {
   type Msg = { role?: string; customType?: string; content?: string | null };
-  const guideline: Msg = { role: "custom", customType: GUIDELINE_CUSTOM_TYPE, content: "only copy" };
+  const guideline: Msg = {
+    role: "custom",
+    customType: GUIDELINE_CUSTOM_TYPE,
+    content: "only copy",
+  };
   assert.deepEqual(prunePlanGateMessages<Msg>([guideline]), [guideline]);
   assert.deepEqual(prunePlanGateMessages<Msg>([]), []);
-  const verify: Msg = { role: "custom", customType: "plan-gate-verify", content: "v" };
+  const verify: Msg = {
+    role: "custom",
+    customType: "plan-gate-verify",
+    content: "v",
+  };
   // stray null elements are tolerated (not thrown on) and left as-is — pruning
   // only ever removes plan-gate artifacts
   assert.deepEqual(prunePlanGateMessages([guideline, null as never, verify]), [

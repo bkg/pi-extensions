@@ -42,7 +42,9 @@ export function planSummaryText(s: GateState): string {
   if (gateOff !== null) lines.push(gateOff);
   lines.push(`Goal: ${plan.goal}`);
 
-  const done = plan.steps.filter((st) => st.status === "done" || st.status === "skipped").length;
+  const done = plan.steps.filter(
+    (st) => st.status === "done" || st.status === "skipped",
+  ).length;
   lines.push(`Steps ${done}/${plan.steps.length}:`);
   for (const step of plan.steps) {
     if (step.status === "done") {
@@ -60,9 +62,13 @@ export function planSummaryText(s: GateState): string {
   lines.push(`Requirements ${met}/${plan.requirements.length}:`);
   for (const req of plan.requirements) {
     if (req.status === "met") {
-      lines.push(`  ✓ #${req.id} ${req.text}${req.evidence ? ` — ${req.evidence}` : ""}`);
+      lines.push(
+        `  ✓ #${req.id} ${req.text}${req.evidence ? ` — ${req.evidence}` : ""}`,
+      );
     } else if (req.status === "failed") {
-      lines.push(`  ✗ #${req.id} ${req.text}${req.evidence ? ` — ${req.evidence}` : ""}`);
+      lines.push(
+        `  ✗ #${req.id} ${req.text}${req.evidence ? ` — ${req.evidence}` : ""}`,
+      );
     } else {
       lines.push(`  ○ #${req.id} ${req.text}`);
     }

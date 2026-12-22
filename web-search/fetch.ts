@@ -87,7 +87,8 @@ export async function runFetch(
   return {
     text: wrapUntrusted("fetch", content),
     data: {
-      url: header.url === null || header.url === "" ? validated.href : header.url,
+      url:
+        header.url === null || header.url === "" ? validated.href : header.url,
       title: header.title,
       chars: truncated ? limit : total,
       truncated,

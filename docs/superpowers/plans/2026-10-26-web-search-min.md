@@ -14,19 +14,19 @@
 
 - All paths are relative to the repo root (`/home/brian/projects/pi`). Extension root: `web-search/`.
 - pi 1.4.0, Node 26, TypeScript, extension loaded from a local path. No build step: `tsc --noEmit` for typechecking, `tsx` for tests.
-- **No runtime dependencies.** `index.ts` imports only *types* from `@earendil-works/pi-coding-agent` and `Type` from `@earendil-works/pi-ai`. `Type` is the only runtime import from any package. Host packages are `peerDependencies` with `"*"` and may also appear in `devDependencies` for `tsc`/`tsx`; never in `dependencies`.
+- **No runtime dependencies.** `index.ts` imports only _types_ from `@earendil-works/pi-coding-agent` and `Type` from `@earendil-works/pi-ai`. `Type` is the only runtime import from any package. Host packages are `peerDependencies` with `"*"` and may also appear in `devDependencies` for `tsc`/`tsx`; never in `dependencies`.
 - No `child_process`, `eval`, `new Function`, dynamic import, native addons. No filesystem writes, no telemetry, no logging to stdout. The extension only uses `fetch` and in-memory state.
 - Fixed egress, nothing configurable: `mcp.exa.ai` (search), `www.bing.com` (search fallback), `r.jina.ai` (fetch). Local imports use explicit `.ts` extensions.
 - No module-level mutable state except constants. Each call creates its own request state.
 - Limits (verbatim from spec): query 1–500 chars, no control characters · `max_results` 1–10, default 5 · search snippet 500 chars · search title/URL 300/2,000 chars · search output total 16 KB · Exa timeout/body cap 20 s (whole MCP interaction) / 2 MiB · Bing timeout/body cap 15 s / 2 MiB · fetch timeout/body cap 45 s / 10 MiB · `max_chars` 1,000–50,000, default 20,000 · redirects 3, same-provider hosts, http(s) only · tool declarations 500 chars each, 1,000 combined · snippets + guidelines 300 chars.
-- **Interpretation pinned here (spec says "16 KB" without a unit):** the search output cap is 16,384 *characters* of the formatted result body (header line + entries), counted before envelope wrapping; the `[N more results omitted]` marker is appended after the cap check and does not count against it. The fetch `[truncated: ...]` marker likewise does not count against `max_chars`.
+- **Interpretation pinned here (spec says "16 KB" without a unit):** the search output cap is 16,384 _characters_ of the formatted result body (header line + entries), counted before envelope wrapping; the `[N more results omitted]` marker is appended after the cap check and does not count against it. The fetch `[truncated: ...]` marker likewise does not count against `max_chars`.
 - Error text names the constraint, the HTTP status, and/or the provider — **never** a response body, a fetched URL, or query text.
 - Truncation never splits a surrogate pair (`truncateCodePoints`).
 - Commands: `cd web-search && pnpm install` (once), `cd web-search && pnpm test`, `cd web-search && pnpm typecheck`. Live tests: `cd web-search && LIVE=1 pnpm test`.
 
 ## Review Focus
 
-1. **Forged `Title:`/`URL:` lines in attacker-controlled highlight text** must not become results. Expected: title/URL are read only from the text *before* the first `Highlights:` line. Pinned by `test/exa.test.ts` → `parseExaBlocks ignores Title/URL lines inside Highlights` and `test/parse.test.ts` → fixture F2 in `parseExaBlocks parses blocks fail-safe`.
+1. **Forged `Title:`/`URL:` lines in attacker-controlled highlight text** must not become results. Expected: title/URL are read only from the text _before_ the first `Highlights:` line. Pinned by `test/exa.test.ts` → `parseExaBlocks ignores Title/URL lines inside Highlights` and `test/parse.test.ts` → fixture F2 in `parseExaBlocks parses blocks fail-safe`.
 2. **User cancel during the Exa leg** must not trigger the Bing fallback and must not be reported as a provider failure. Expected: a `CancelledError` propagates unchanged out of `runSearch`. Pinned by `test/search.test.ts` → `runSearch rethrows cancellation without falling back to Bing`.
 3. **Jina error documents returned as successful fetches** (JSON error envelope, missing `Markdown Content:`, whitespace-only body). Expected: `Web fetch failed: invalid response`, never formatted output. Pinned by `test/fetch.test.ts` → `runFetch rejects Jina error documents`.
 4. **A fixed endpoint redirecting to loopback / metadata / an arbitrary host.** Expected: the hop is refused before any request to it (`invalid redirect`), and a 4th hop is refused. Pinned by `test/http.test.ts` → `request rejects off-allowlist and over-limit redirects`.
@@ -36,34 +36,36 @@
 
 ## File Structure
 
-| File | Responsibility |
-| --- | --- |
-| `web-search/package.json` | private, `"type": "module"`, `pi.extensions`, test/typecheck scripts |
-| `web-search/tsconfig.json` | same settings as `plan-gate/tsconfig.json` |
-| `web-search/index.ts` | only pi-facing file: TypeBox schemas, two tool definitions, `execute()` wiring |
-| `web-search/untrusted.ts` | fresh nonce per call, `<untrusted_web_content>` envelope |
-| `web-search/parse.ts` | linear text/XML helpers, `SearchItem`, Exa block parser, code-point truncation |
-| `web-search/http.ts` | bounded `request()`: manual redirects, same-provider allowlist, streamed caps, timeout, cancellation |
-| `web-search/url-safety.ts` | `web_fetch` input URL validation (scheme, credentials, localhost/private literals) |
-| `web-search/exa.ts` | Exa MCP free client (JSON-RPC over streamable HTTP) + SSE/response seams |
-| `web-search/bing.ts` | Bing RSS client + linear RSS parser |
-| `web-search/search.ts` | query validation, Exa→Bing chain, result caps, output formatting |
-| `web-search/fetch.ts` | Jina Reader client, body classification, truncation, output formatting |
-| `web-search/test/*.test.ts` | one test file per module above |
-| `web-search/test/fixtures/` | captured Exa text (`exa-real.txt`) and edge-case fixtures |
-| `web-search/README.md` | usage, install/rollback, permission entries, Jina-sees-URL risk |
+| File                        | Responsibility                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `web-search/package.json`   | private, `"type": "module"`, `pi.extensions`, test/typecheck scripts                                 |
+| `web-search/tsconfig.json`  | same settings as `plan-gate/tsconfig.json`                                                           |
+| `web-search/index.ts`       | only pi-facing file: TypeBox schemas, two tool definitions, `execute()` wiring                       |
+| `web-search/untrusted.ts`   | fresh nonce per call, `<untrusted_web_content>` envelope                                             |
+| `web-search/parse.ts`       | linear text/XML helpers, `SearchItem`, Exa block parser, code-point truncation                       |
+| `web-search/http.ts`        | bounded `request()`: manual redirects, same-provider allowlist, streamed caps, timeout, cancellation |
+| `web-search/url-safety.ts`  | `web_fetch` input URL validation (scheme, credentials, localhost/private literals)                   |
+| `web-search/exa.ts`         | Exa MCP free client (JSON-RPC over streamable HTTP) + SSE/response seams                             |
+| `web-search/bing.ts`        | Bing RSS client + linear RSS parser                                                                  |
+| `web-search/search.ts`      | query validation, Exa→Bing chain, result caps, output formatting                                     |
+| `web-search/fetch.ts`       | Jina Reader client, body classification, truncation, output formatting                               |
+| `web-search/test/*.test.ts` | one test file per module above                                                                       |
+| `web-search/test/fixtures/` | captured Exa text (`exa-real.txt`) and edge-case fixtures                                            |
+| `web-search/README.md`      | usage, install/rollback, permission entries, Jina-sees-URL risk                                      |
 
 ---
 
 ### Task 1: Scaffold + `untrusted.ts` nonce envelope
 
 **Files:**
+
 - Create: `web-search/package.json`
 - Create: `web-search/tsconfig.json`
 - Create: `web-search/untrusted.ts`
 - Test: `web-search/test/untrusted.test.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces (all of `untrusted.ts`):
 
@@ -112,10 +114,13 @@ Expected: `node_modules/` created, lockfile written, no peer-dependency errors.
 // web-search/test/untrusted.test.ts
 test("wrapUntrusted wraps a body with matching nonce tags", () => {
   const text = wrapUntrusted("search", "BODY");
-  assert.match(text, /^<untrusted_web_content kind="search" nonce="[0-9a-f]{16}">\nBODY\n<\/untrusted_web_content nonce="[0-9a-f]{16}">$/);
+  assert.match(
+    text,
+    /^<untrusted_web_content kind="search" nonce="[0-9a-f]{16}">\nBODY\n<\/untrusted_web_content nonce="[0-9a-f]{16}">$/,
+  );
   const nonces = [...text.matchAll(/nonce="([0-9a-f]{16})"/g)].map((m) => m[1]);
-  assert.equal(nonces.length, 2);          // one per tag
-  assert.equal(nonces[0], nonces[1]);      // both tags carry the SAME nonce
+  assert.equal(nonces.length, 2); // one per tag
+  assert.equal(nonces[0], nonces[1]); // both tags carry the SAME nonce
 });
 
 test("nonce differs per call", () => {
@@ -125,7 +130,10 @@ test("nonce differs per call", () => {
 });
 
 test("kind is carried through", () => {
-  assert.match(wrapUntrusted("fetch", "b"), /^<untrusted_web_content kind="fetch"/);
+  assert.match(
+    wrapUntrusted("fetch", "b"),
+    /^<untrusted_web_content kind="fetch"/,
+  );
 });
 ```
 
@@ -155,20 +163,30 @@ git commit -m "feat(web-search): scaffold extension package and untrusted-conten
 ### Task 2: `parse.ts` linear helpers + Exa block parser
 
 **Files:**
+
 - Create: `web-search/parse.ts`
 - Test: `web-search/test/parse.test.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces (all of `parse.ts`):
 
 ```ts
-export interface SearchItem { title: string; url: string; snippet: string }
-export function collapseWhitespace(text: string): string;       // trim + collapse runs of whitespace to one space
-export function decodeXmlEntities(text: string): string;        // &amp; &lt; &gt; &quot; &apos; and &#NNN;/&#xHH;, unknown entities left as-is
-export function extractXmlTag(xml: string, tag: string, start?: number): { value: string; end: number } | null; // CDATA-aware, decoded
-export function stripTags(html: string): string;                // single-pass scanner, no regex
-export function isHttpUrl(value: string): boolean;              // true only for http:/https: URLs
+export interface SearchItem {
+  title: string;
+  url: string;
+  snippet: string;
+}
+export function collapseWhitespace(text: string): string; // trim + collapse runs of whitespace to one space
+export function decodeXmlEntities(text: string): string; // &amp; &lt; &gt; &quot; &apos; and &#NNN;/&#xHH;, unknown entities left as-is
+export function extractXmlTag(
+  xml: string,
+  tag: string,
+  start?: number,
+): { value: string; end: number } | null; // CDATA-aware, decoded
+export function stripTags(html: string): string; // single-pass scanner, no regex
+export function isHttpUrl(value: string): boolean; // true only for http:/https: URLs
 export function truncateCodePoints(text: string, max: number): string;
 export function parseExaBlocks(text: string): SearchItem[];
 ```
@@ -243,17 +261,24 @@ URL: https://o.example/    URL: ftp://bad.example/
                            ftp snippet
 ```
 
-Assertions: F1 → 2 items in order, snippets whitespace-collapsed. F2 → exactly 1 item, title `"Real title"`, url `"https://example.com/real"`, snippet `"Title: Spoofed title URL: https://evil.example/ Highlights: spoofed snippet"` (everything after the *first* `Highlights:` line, collapsed, spoof lines kept as plain text). F3 → `[]`. F4 → `[]` (non-http URL is dropped). `parseExaBlocks("")` → `[]`. A body of only `---` separators → `[]`.
+Assertions: F1 → 2 items in order, snippets whitespace-collapsed. F2 → exactly 1 item, title `"Real title"`, url `"https://example.com/real"`, snippet `"Title: Spoofed title URL: https://evil.example/ Highlights: spoofed snippet"` (everything after the _first_ `Highlights:` line, collapsed, spoof lines kept as plain text). F3 → `[]`. F4 → `[]` (non-http URL is dropped). `parseExaBlocks("")` → `[]`. A body of only `---` separators → `[]`.
 
 Performance test (same file):
 
 ```js
 test("parsers stay linear on 2 MiB of '<'", () => {
   const big = "<".repeat(2 * 1024 * 1024);
-  for (const fn of [() => stripTags(big), () => extractXmlTag(big, "title"), () => parseExaBlocks(big)]) {
+  for (const fn of [
+    () => stripTags(big),
+    () => extractXmlTag(big, "title"),
+    () => parseExaBlocks(big),
+  ]) {
     const t0 = performance.now();
     fn();
-    assert.ok(performance.now() - t0 < 250, "parser exceeded 250 ms on 2 MiB input");
+    assert.ok(
+      performance.now() - t0 < 250,
+      "parser exceeded 250 ms on 2 MiB input",
+    );
   }
 });
 ```
@@ -265,7 +290,7 @@ Expected: FAIL, `parse.ts` not found.
 
 - [x] **Step 3: Implement the helpers in `web-search/parse.ts`**
 
-`extractXmlTag` finds `<tag` … `>` then the matching `</tag>`, unwrapping `<![CDATA[...]]>` and decoding entities; all helpers scan linearly with `indexOf`/character loops — no regex with nested quantifiers on untrusted data. `parseExaBlocks`: split the text into blocks at lines that are exactly `---` after trimming; per block split at the *first* `Highlights:` line; read `Title:`/`URL:` only from the part before it; snippet = `collapseWhitespace(text after that line)`; drop blocks missing any of the three or with a non-http(s) URL.
+`extractXmlTag` finds `<tag` … `>` then the matching `</tag>`, unwrapping `<![CDATA[...]]>` and decoding entities; all helpers scan linearly with `indexOf`/character loops — no regex with nested quantifiers on untrusted data. `parseExaBlocks`: split the text into blocks at lines that are exactly `---` after trimming; per block split at the _first_ `Highlights:` line; read `Title:`/`URL:` only from the part before it; snippet = `collapseWhitespace(text after that line)`; drop blocks missing any of the three or with a non-http(s) URL.
 
 - [x] **Step 4: Run tests to verify they pass**
 
@@ -284,10 +309,12 @@ git commit -m "feat(web-search): linear text/XML helpers and fail-safe Exa block
 ### Task 3: `http.ts` bounded request + redirect policy
 
 **Files:**
+
 - Create: `web-search/http.ts`
 - Test: `web-search/test/http.test.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces (all of `http.ts`):
 
@@ -374,10 +401,12 @@ git commit -m "feat(web-search): bounded request helper with redirect allowlist 
 ### Task 4: `url-safety.ts` `web_fetch` input validation
 
 **Files:**
+
 - Create: `web-search/url-safety.ts`
 - Test: `web-search/test/url-safety.test.ts`
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces (all of `url-safety.ts`):
 
@@ -433,24 +462,40 @@ git commit -m "feat(web-search): web_fetch URL validation against local and priv
 ### Task 5: `exa.ts` Exa MCP free client
 
 **Files:**
+
 - Create: `web-search/exa.ts`
 - Create: `web-search/test/fixtures/exa-real.txt` (captured)
 - Test: `web-search/test/exa.test.ts`
 
 **Interfaces:**
+
 - Consumes: `request`, `FetchImpl`, `RequestError`, `CancelledError` (Task 3); `SearchItem`, `parseExaBlocks` (Task 2).
 - Produces (all of `exa.ts`):
 
 ```ts
 export const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
-export const EXA_TIMEOUT_MS = 20_000;                 // one deadline for initialize + initialized + tools/call
-export const EXA_MAX_BYTES = 2 * 1024 * 1024;         // per response body
-export interface ExaOptions { fetchImpl?: FetchImpl; signal?: AbortSignal }
-export function parseSseEvents(body: string): unknown[];                    // JSON value per event's joined data: lines
-export function findResponse(events: unknown[], id: number): Record<string, unknown> | null;
+export const EXA_TIMEOUT_MS = 20_000; // one deadline for initialize + initialized + tools/call
+export const EXA_MAX_BYTES = 2 * 1024 * 1024; // per response body
+export interface ExaOptions {
+  fetchImpl?: FetchImpl;
+  signal?: AbortSignal;
+}
+export function parseSseEvents(body: string): unknown[]; // JSON value per event's joined data: lines
+export function findResponse(
+  events: unknown[],
+  id: number,
+): Record<string, unknown> | null;
 export function toolTextFromResponse(response: Record<string, unknown>): string; // throws RequestError("invalid response")
-export async function exaCallToolText(query: string, numResults: number, opts?: ExaOptions): Promise<string>;
-export async function exaSearch(query: string, numResults: number, opts?: ExaOptions): Promise<SearchItem[]>;
+export async function exaCallToolText(
+  query: string,
+  numResults: number,
+  opts?: ExaOptions,
+): Promise<string>;
+export async function exaSearch(
+  query: string,
+  numResults: number,
+  opts?: ExaOptions,
+): Promise<SearchItem[]>;
 ```
 
 - [x] **Step 1: Write the failing tests for the pure seams**
@@ -530,9 +575,15 @@ Expected: a non-empty file containing at least one `---`-separated block with `T
 
 ```js
 test("parseExaBlocks parses the captured real fixture", () => {
-  const text = readFileSync(new URL("./fixtures/exa-real.txt", import.meta.url), "utf8");
+  const text = readFileSync(
+    new URL("./fixtures/exa-real.txt", import.meta.url),
+    "utf8",
+  );
   const items = parseExaBlocks(text);
-  assert.ok(items.length >= 1, "provider format drifted: no blocks parsed from the captured response");
+  assert.ok(
+    items.length >= 1,
+    "provider format drifted: no blocks parsed from the captured response",
+  );
   for (const it of items) assert.ok(isHttpUrl(it.url));
 });
 ```
@@ -552,10 +603,12 @@ git commit -m "feat(web-search): Exa MCP free client with SSE/id-matched respons
 ### Task 6: `bing.ts` Bing RSS fallback
 
 **Files:**
+
 - Create: `web-search/bing.ts`
 - Test: `web-search/test/bing.test.ts`
 
 **Interfaces:**
+
 - Consumes: `request`, `FetchImpl`, `CancelledError` (Task 3); `SearchItem`, `extractXmlTag`, `stripTags`, `decodeXmlEntities`, `collapseWhitespace`, `isHttpUrl` (Task 2).
 - Produces (all of `bing.ts`):
 
@@ -563,9 +616,16 @@ git commit -m "feat(web-search): Exa MCP free client with SSE/id-matched respons
 export const BING_RSS_URL = "https://www.bing.com/search";
 export const BING_TIMEOUT_MS = 15_000;
 export const BING_MAX_BYTES = 2 * 1024 * 1024;
-export interface BingOptions { fetchImpl?: FetchImpl; signal?: AbortSignal }
+export interface BingOptions {
+  fetchImpl?: FetchImpl;
+  signal?: AbortSignal;
+}
 export function parseBingRss(xml: string, maxResults: number): SearchItem[];
-export async function bingSearch(query: string, maxResults: number, opts?: BingOptions): Promise<SearchItem[]>;
+export async function bingSearch(
+  query: string,
+  maxResults: number,
+  opts?: BingOptions,
+): Promise<SearchItem[]>;
 ```
 
 - [x] **Step 1: Write the failing tests**
@@ -621,20 +681,37 @@ git commit -m "feat(web-search): Bing RSS fallback client with linear parser"
 ### Task 7: `search.ts` query validation, provider chain, formatting
 
 **Files:**
+
 - Create: `web-search/search.ts`
 - Test: `web-search/test/search.test.ts`
 
 **Interfaces:**
+
 - Consumes: `exaSearch`, `CancelledError`, `RequestError` (Tasks 5, 3); `bingSearch` (Task 6); `SearchItem`, `collapseWhitespace`, `truncateCodePoints` (Task 2); `wrapUntrusted` (Task 1).
 - Produces (all of `search.ts`):
 
 ```ts
-export interface SearchData { provider: "exa" | "bing"; query: string; results: SearchItem[] }
-export interface SearchRunOptions { fetchImpl?: FetchImpl; signal?: AbortSignal }
+export interface SearchData {
+  provider: "exa" | "bing";
+  query: string;
+  results: SearchItem[];
+}
+export interface SearchRunOptions {
+  fetchImpl?: FetchImpl;
+  signal?: AbortSignal;
+}
 export const SEARCH_MAX_OUTPUT_CHARS = 16_384;
-export function validateQuery(query: string): string;   // trimmed, or throws the messages below
-export function formatSearchBody(query: string, provider: string, items: SearchItem[]): string;
-export async function runSearch(query: string, maxResults: number | undefined, opts?: SearchRunOptions): Promise<{ text: string; data: SearchData }>;
+export function validateQuery(query: string): string; // trimmed, or throws the messages below
+export function formatSearchBody(
+  query: string,
+  provider: string,
+  items: SearchItem[],
+): string;
+export async function runSearch(
+  query: string,
+  maxResults: number | undefined,
+  opts?: SearchRunOptions,
+): Promise<{ text: string; data: SearchData }>;
 ```
 
 Validation messages (thrown before any network call, naming the constraint not the value): `query is empty`, `query exceeds 500 characters`, `query contains control characters` — `runSearch` wraps them as `Web search failed: <message>`. Provider failure: `Web search failed: Exa (<reason>); Bing (<reason>)`, truncated to 500 characters.
@@ -718,10 +795,12 @@ git commit -m "feat(web-search): query validation, Exa-to-Bing chain, bounded se
 ### Task 8: `fetch.ts` Jina Reader client
 
 **Files:**
+
 - Create: `web-search/fetch.ts`
 - Test: `web-search/test/fetch.test.ts`
 
 **Interfaces:**
+
 - Consumes: `request`, `FetchImpl`, `RequestError`, `CancelledError` (Task 3); `validateFetchUrl` (Task 4); `truncateCodePoints` (Task 2); `wrapUntrusted` (Task 1).
 - Produces (all of `fetch.ts`):
 
@@ -729,9 +808,21 @@ git commit -m "feat(web-search): query validation, Exa-to-Bing chain, bounded se
 export const JINA_BASE = "https://r.jina.ai/";
 export const FETCH_TIMEOUT_MS = 45_000;
 export const FETCH_MAX_BYTES = 10 * 1024 * 1024;
-export interface FetchData { url: string; title: string; chars: number; truncated: boolean }
-export interface FetchRunOptions { fetchImpl?: FetchImpl; signal?: AbortSignal }
-export async function runFetch(url: string, maxChars: number | undefined, opts?: FetchRunOptions): Promise<{ text: string; data: FetchData }>;
+export interface FetchData {
+  url: string;
+  title: string;
+  chars: number;
+  truncated: boolean;
+}
+export interface FetchRunOptions {
+  fetchImpl?: FetchImpl;
+  signal?: AbortSignal;
+}
+export async function runFetch(
+  url: string,
+  maxChars: number | undefined,
+  opts?: FetchRunOptions,
+): Promise<{ text: string; data: FetchData }>;
 ```
 
 - `data.url` is Jina's `URL Source:` line when present, otherwise the requested URL; `data.title` is Jina's `Title:` line (empty string when absent); `data.chars` is the number of body characters included in the output after truncation; `data.truncated` is whether the body exceeded `maxChars`.
@@ -806,10 +897,12 @@ git commit -m "feat(web-search): Jina Reader fetch with error-document detection
 ### Task 9: `index.ts` tool declarations and wiring
 
 **Files:**
+
 - Create: `web-search/index.ts`
 - Test: `web-search/test/tools.test.ts`
 
 **Interfaces:**
+
 - Consumes: `runSearch`, `SearchData` (Task 7); `runFetch`, `FetchData` (Task 8); `Type` from `@earendil-works/pi-ai`; types `ExtensionAPI`, `ToolDefinition`, `AgentToolResult` from `@earendil-works/pi-coding-agent`.
 - Produces:
 
@@ -890,9 +983,11 @@ git commit -m "feat(web-search): web_search and web_fetch tool declarations with
 ### Task 10: Live integration tests (`LIVE=1`)
 
 **Files:**
+
 - Create: `web-search/test/live.test.ts`
 
 **Interfaces:**
+
 - Consumes: `runSearch`, `runFetch` (Tasks 7–8), `exaSearch` (Task 5).
 
 - [x] **Step 1: Write the live tests, skipped unless `LIVE=1`**
@@ -914,10 +1009,14 @@ test("web_fetch handles a normal page", { skip: !live }, async () => {
   // runFetch("https://example.com", 20000) -> data.title non-empty, text contains "Markdown Content:"
 });
 
-test("web_fetch handles a Cloudflare page and a PDF", { skip: !live }, async () => {
-  // runFetch("https://www.cloudflare.com/", 20000) -> markdown returned
-  // runFetch("https://arxiv.org/pdf/1706.03762", 20000) -> markdown returned
-});
+test(
+  "web_fetch handles a Cloudflare page and a PDF",
+  { skip: !live },
+  async () => {
+    // runFetch("https://www.cloudflare.com/", 20000) -> markdown returned
+    // runFetch("https://arxiv.org/pdf/1706.03762", 20000) -> markdown returned
+  },
+);
 ```
 
 - [x] **Step 2: Run the unit suite (no network) and then the live suite**
@@ -940,11 +1039,13 @@ git commit -m "test(web-search): opt-in live tests for both search rails and Jin
 ### Task 11: pi integration, token measurement, README, acceptance
 
 **Files:**
+
 - Create: `web-search/README.md`
 - Create: `web-search/test/measure.ts` (measurement helper, loaded only with `-e`)
 - Modify: none.
 
 **Interfaces:**
+
 - Consumes: `webSearchTool`, `webFetchTool` (Task 9); pi CLI (`pi -p`, `pi install`, `pi list`, `pi remove`).
 
 - [x] **Step 1: Run the pi integration smoke test**

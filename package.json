@@ -4,10 +4,13 @@
   "type": "module",
   "scripts": {
     "lint": "eslint subagent plan-gate web-search",
-    "lint:fix": "eslint --fix subagent plan-gate web-search"
+    "lint:fix": "eslint --fix subagent plan-gate web-search",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "eslint": "10.8.1",
-    "typescript-eslint": "8.67.0"
+    "typescript-eslint": "8.67.0",
+    "prettier": "3.9.6"
   }
 }

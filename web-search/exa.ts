@@ -67,7 +67,9 @@ export function findResponse(
   return null;
 }
 
-export function toolTextFromResponse(response: Record<string, unknown>): string {
+export function toolTextFromResponse(
+  response: Record<string, unknown>,
+): string {
   if ("error" in response) throw invalidResponse();
 
   const result = response.result;
@@ -143,7 +145,10 @@ export async function exaSearch(
   numResults: number,
   opts: ExaOptions = {},
 ): Promise<SearchItem[]> {
-  return parseExaBlocks(await exaCallToolText(query, numResults, opts)).slice(0, numResults);
+  return parseExaBlocks(await exaCallToolText(query, numResults, opts)).slice(
+    0,
+    numResults,
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -204,7 +209,10 @@ function responseFromResult(
     } catch {
       throw invalidResponse();
     }
-    response = findResponse(Array.isArray(parsed) ? parsed : [parsed], expectedId);
+    response = findResponse(
+      Array.isArray(parsed) ? parsed : [parsed],
+      expectedId,
+    );
   }
 
   if (!isRecord(response)) throw invalidResponse();

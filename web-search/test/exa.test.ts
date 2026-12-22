@@ -14,9 +14,15 @@ import {
   toolTextFromResponse,
 } from "../exa.ts";
 
-async function expectReason(promise: Promise<unknown>, reason: string): Promise<void> {
+async function expectReason(
+  promise: Promise<unknown>,
+  reason: string,
+): Promise<void> {
   await assert.rejects(promise, (error: unknown) => {
-    assert.ok(error instanceof RequestError, `expected RequestError, got ${String(error)}`);
+    assert.ok(
+      error instanceof RequestError,
+      `expected RequestError, got ${String(error)}`,
+    );
     assert.equal(error.reason, reason);
     assert.equal(error.message, reason);
     return true;
@@ -37,15 +43,28 @@ test("findResponse picks by id and ignores notifications", () => {
     { jsonrpc: "2.0", method: "notifications/initialized" },
     { jsonrpc: "2.0", id: 1, result: { y: 2 } },
   ];
-  assert.deepEqual(findResponse(events, 1), { jsonrpc: "2.0", id: 1, result: { y: 2 } });
-  assert.deepEqual(findResponse(events, 2), { jsonrpc: "2.0", id: 2, result: { x: 1 } });
+  assert.deepEqual(findResponse(events, 1), {
+    jsonrpc: "2.0",
+    id: 1,
+    result: { y: 2 },
+  });
+  assert.deepEqual(findResponse(events, 2), {
+    jsonrpc: "2.0",
+    id: 2,
+    result: { x: 1 },
+  });
   assert.equal(findResponse(events, 9), null);
 });
 
 test("toolTextFromResponse joins content text and refuses errors", async () => {
   assert.equal(
     toolTextFromResponse({
-      result: { content: [{ type: "text", text: "a" }, { type: "text", text: "b" }] },
+      result: {
+        content: [
+          { type: "text", text: "a" },
+          { type: "text", text: "b" },
+        ],
+      },
     }),
     "ab",
   );
@@ -90,7 +109,10 @@ interface Call {
   init?: RequestInit;
 }
 
-function makeStub(responses: Array<() => Response>): { fetchImpl: FetchImpl; calls: Call[] } {
+function makeStub(responses: Array<() => Response>): {
+  fetchImpl: FetchImpl;
+  calls: Call[];
+} {
   const calls: Call[] = [];
   const fetchImpl: FetchImpl = async (url, init) => {
     calls.push({ url, init });
@@ -101,7 +123,10 @@ function makeStub(responses: Array<() => Response>): { fetchImpl: FetchImpl; cal
   return { fetchImpl, calls };
 }
 
-function headerValue(init: RequestInit | undefined, name: string): string | null {
+function headerValue(
+  init: RequestInit | undefined,
+  name: string,
+): string | null {
   const headers = init?.headers;
   if (headers === undefined) return null;
   const lower = name.toLowerCase();
@@ -137,11 +162,20 @@ function toolResultEvent(id: number, result: unknown): string {
   return sseBody({ jsonrpc: "2.0", id, result });
 }
 
-function toolCallResponse(body: string, contentType = "text/event-stream"): Response {
-  return new Response(body, { status: 200, headers: { "content-type": contentType } });
+function toolCallResponse(
+  body: string,
+  contentType = "text/event-stream",
+): Response {
+  return new Response(body, {
+    status: 200,
+    headers: { "content-type": contentType },
+  });
 }
 
-function exaStub(toolCall: () => Response, sessionId: string | null = "sess-1") {
+function exaStub(
+  toolCall: () => Response,
+  sessionId: string | null = "sess-1",
+) {
   return makeStub([
     () =>
       new Response('{"jsonrpc":"2.0","id":1,"result":{}}', {
@@ -163,9 +197,13 @@ test("exa constants pin the free endpoint and budget", () => {
 });
 
 test("exaSearch initializes a session and parses a streamed tool result", async () => {
-  const stub = exaStub(() => toolCallResponse(toolResultEvent(2, {
-    content: [{ type: "text", text: EXA_TEXT }],
-  })));
+  const stub = exaStub(() =>
+    toolCallResponse(
+      toolResultEvent(2, {
+        content: [{ type: "text", text: EXA_TEXT }],
+      }),
+    ),
+  );
 
   const items = await exaSearch("nodejs lts", 3, { fetchImpl: stub.fetchImpl });
   assert.deepEqual(
@@ -182,7 +220,10 @@ test("exaSearch initializes a session and parses a streamed tool result", async 
     assert.equal(call.init?.method, "POST");
     assert.equal(call.init?.redirect, "manual");
     assert.equal(headerValue(call.init, "content-type"), "application/json");
-    assert.equal(headerValue(call.init, "accept"), "application/json, text/event-stream");
+    assert.equal(
+      headerValue(call.init, "accept"),
+      "application/json, text/event-stream",
+    );
   }
 
   assert.equal(headerValue(stub.calls[0]?.init, "mcp-session-id"), null);
@@ -196,7 +237,10 @@ test("exaSearch initializes a session and parses a streamed tool result", async 
   const initParams = initialize.params as Record<string, unknown>;
   assert.equal(initParams.protocolVersion, "2025-03-26");
   assert.deepEqual(initParams.capabilities, {});
-  assert.deepEqual(initParams.clientInfo, { name: "pi-web-search-min", version: "0.1.0" });
+  assert.deepEqual(initParams.clientInfo, {
+    name: "pi-web-search-min",
+    version: "0.1.0",
+  });
 
   const notification = requestJson(stub.calls[1]);
   assert.equal(notification.method, "notifications/initialized");
@@ -212,9 +256,13 @@ test("exaSearch initializes a session and parses a streamed tool result", async 
 });
 
 test("exaSearch returns at most numResults parsed items", async () => {
-  const stub = exaStub(() => toolCallResponse(toolResultEvent(2, {
-    content: [{ type: "text", text: EXA_TEXT }],
-  })));
+  const stub = exaStub(() =>
+    toolCallResponse(
+      toolResultEvent(2, {
+        content: [{ type: "text", text: EXA_TEXT }],
+      }),
+    ),
+  );
   const items = await exaSearch("nodejs lts", 1, { fetchImpl: stub.fetchImpl });
   assert.equal(items.length, 1);
 });
@@ -231,13 +279,17 @@ test("an application/json tools/call response is parsed directly", async () => {
     ),
   );
 
-  const text = await exaCallToolText("nodejs lts", 3, { fetchImpl: stub.fetchImpl });
+  const text = await exaCallToolText("nodejs lts", 3, {
+    fetchImpl: stub.fetchImpl,
+  });
   assert.equal(text, EXA_TEXT);
 });
 
 test("a streamed response with only a mismatched id is invalid", async () => {
   const stub = exaStub(() =>
-    toolCallResponse(toolResultEvent(99, { content: [{ type: "text", text: EXA_TEXT }] })),
+    toolCallResponse(
+      toolResultEvent(99, { content: [{ type: "text", text: EXA_TEXT }] }),
+    ),
   );
 
   await assert.rejects(
@@ -271,15 +323,25 @@ test("an initialize response carrying a JSON-RPC error is invalid", async () => 
   const stub = makeStub([
     () =>
       new Response(
-        JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: "no" } }),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          error: { code: -32601, message: "no" },
+        }),
         {
           status: 200,
-          headers: { "content-type": "application/json", "mcp-session-id": "sess-1" },
+          headers: {
+            "content-type": "application/json",
+            "mcp-session-id": "sess-1",
+          },
         },
       ),
   ]);
 
-  await expectReason(exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl }), "invalid response");
+  await expectReason(
+    exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl }),
+    "invalid response",
+  );
   assert.equal(stub.calls.length, 1);
 });
 
@@ -288,17 +350,25 @@ test("an initialize response with a mismatched id is invalid", async () => {
     () =>
       new Response('{"jsonrpc":"2.0","id":99,"result":{}}', {
         status: 200,
-        headers: { "content-type": "application/json", "mcp-session-id": "sess-1" },
+        headers: {
+          "content-type": "application/json",
+          "mcp-session-id": "sess-1",
+        },
       }),
   ]);
 
-  await expectReason(exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl }), "invalid response");
+  await expectReason(
+    exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl }),
+    "invalid response",
+  );
   assert.equal(stub.calls.length, 1);
 });
 
 test("a pre-aborted caller signal is cancelled before the budget and any fetch", async () => {
   const stub = exaStub(() =>
-    toolCallResponse(toolResultEvent(2, { content: [{ type: "text", text: EXA_TEXT }] })),
+    toolCallResponse(
+      toolResultEvent(2, { content: [{ type: "text", text: EXA_TEXT }] }),
+    ),
   );
   const controller = new AbortController();
   controller.abort();
@@ -313,9 +383,15 @@ test("a pre-aborted caller signal is cancelled before the budget and any fetch",
 
   try {
     await assert.rejects(
-      exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl, signal: controller.signal }),
+      exaCallToolText("q", 1, {
+        fetchImpl: stub.fetchImpl,
+        signal: controller.signal,
+      }),
       (error: unknown) => {
-        assert.ok(error instanceof CancelledError, `expected CancelledError, got ${String(error)}`);
+        assert.ok(
+          error instanceof CancelledError,
+          `expected CancelledError, got ${String(error)}`,
+        );
         assert.equal(error.reason, "cancelled");
         assert.equal(error.message, "cancelled");
         return true;
@@ -328,15 +404,22 @@ test("a pre-aborted caller signal is cancelled before the budget and any fetch",
 });
 
 test("an empty parsed result set resolves to an empty array", async () => {
-  const stub = exaStub(() => toolCallResponse(toolResultEvent(2, {
-    content: [{ type: "text", text: "no blocks here" }],
-  })));
+  const stub = exaStub(() =>
+    toolCallResponse(
+      toolResultEvent(2, {
+        content: [{ type: "text", text: "no blocks here" }],
+      }),
+    ),
+  );
   assert.deepEqual(await exaSearch("q", 3, { fetchImpl: stub.fetchImpl }), []);
 });
 
 test("requests after initialize omit Mcp-Session-Id when the server sends none", async () => {
   const stub = exaStub(
-    () => toolCallResponse(toolResultEvent(2, { content: [{ type: "text", text: EXA_TEXT }] })),
+    () =>
+      toolCallResponse(
+        toolResultEvent(2, { content: [{ type: "text", text: EXA_TEXT }] }),
+      ),
     null,
   );
   await exaSearch("q", 1, { fetchImpl: stub.fetchImpl });
@@ -346,11 +429,17 @@ test("requests after initialize omit Mcp-Session-Id when the server sends none",
 
 test("exaCallToolText maps a non-2xx status to HTTP status", async () => {
   const stub = exaStub(() => new Response("nope", { status: 503 }));
-  await expectReason(exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl }), "HTTP 503");
+  await expectReason(
+    exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl }),
+    "HTTP 503",
+  );
 });
 
 test("parseExaBlocks parses the captured real fixture", () => {
-  const text = readFileSync(new URL("./fixtures/exa-real.txt", import.meta.url), "utf8");
+  const text = readFileSync(
+    new URL("./fixtures/exa-real.txt", import.meta.url),
+    "utf8",
+  );
   const items = parseExaBlocks(text);
   assert.ok(
     items.length >= 1,

@@ -16,8 +16,14 @@ const REJECTED: ReadonlyArray<readonly [raw: string, message: string]> = [
   ["file:///etc/passwd", "only http and https URLs are allowed"],
   ["javascript:alert(1)", "only http and https URLs are allowed"],
 
-  ["https://user:pass@example.com/", "URLs with embedded credentials are not allowed"],
-  ["https://user@example.com/", "URLs with embedded credentials are not allowed"],
+  [
+    "https://user:pass@example.com/",
+    "URLs with embedded credentials are not allowed",
+  ],
+  [
+    "https://user@example.com/",
+    "URLs with embedded credentials are not allowed",
+  ],
 
   ["http://localhost/", "local and private addresses are not allowed"],
   ["http://LOCALHOST/", "local and private addresses are not allowed"],
@@ -51,7 +57,11 @@ test("validateFetchUrl accepts public http and https URLs", () => {
   for (const raw of ACCEPTED) {
     const url = validateFetchUrl(raw);
     assert.ok(url instanceof URL, `expected URL for ${raw}`);
-    assert.equal(url.href, new URL(raw).href, `expected canonical href for ${raw}`);
+    assert.equal(
+      url.href,
+      new URL(raw).href,
+      `expected canonical href for ${raw}`,
+    );
   }
 
   assert.equal(

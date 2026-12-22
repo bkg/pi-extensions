@@ -24,7 +24,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import planGate from "../index.ts";
 import { createPlan, setRequirementStatus } from "../state.ts";
 
@@ -65,7 +68,10 @@ function makeStub() {
     registerTool(t: any) {
       tool = t;
     },
-    registerCommand(name: string, options: { handler: (args: string, ctx: any) => Promise<void> }) {
+    registerCommand(
+      name: string,
+      options: { handler: (args: string, ctx: any) => Promise<void> },
+    ) {
       commands.set(name, options.handler);
     },
     registerEntryRenderer() {},
@@ -120,10 +126,18 @@ function setup() {
  * poisoned getters are NOT re-evaluated here — they must throw inside the
  * handler, i.e. inside its try/catch. Handler results are dynamic by design
  * (undefined / a block result / boundary drafts), so this returns any. */
-async function fire(s: ReturnType<typeof setup>, event: string, payload: Record<string, unknown>): Promise<any> {
+async function fire(
+  s: ReturnType<typeof setup>,
+  event: string,
+  payload: Record<string, unknown>,
+): Promise<any> {
   const list = s.handlers.get(event) ?? [];
   if (!("type" in payload)) {
-    Object.defineProperty(payload, "type", { value: event, enumerable: true, writable: true });
+    Object.defineProperty(payload, "type", {
+      value: event,
+      enumerable: true,
+      writable: true,
+    });
   }
   let out: any;
   for (const h of list) out = await h(payload, s.ctx);
@@ -131,7 +145,10 @@ async function fire(s: ReturnType<typeof setup>, event: string, payload: Record<
 }
 
 /** Replace `key` with a throwing getter: reads inside a handler throw. */
-function poison(event: Record<string, unknown>, key: string): Record<string, unknown> {
+function poison(
+  event: Record<string, unknown>,
+  key: string,
+): Record<string, unknown> {
   Object.defineProperty(event, key, {
     get() {
       throw new Error(`injected fault in ${key}`);
@@ -149,11 +166,19 @@ const readCall = () => ({ toolName: "read", toolCallId: "t3", input: {} });
 async function planEx(
   s: ReturnType<typeof setup>,
   params: Record<string, unknown>,
-): Promise<{ content: Array<{ type: string; text?: string }>; details: unknown }> {
+): Promise<{
+  content: Array<{ type: string; text?: string }>;
+  details: unknown;
+}> {
   return await s.tool().execute("plan-1", params, undefined, undefined, s.ctx);
 }
 
-const CREATE = { op: "create", goal: "ship", requirements: ["done"], steps: ["code"] };
+const CREATE = {
+  op: "create",
+  goal: "ship",
+  requirements: ["done"],
+  steps: ["code"],
+};
 
 // -- i. Headline behavior: unplanned edit/write → block with the plan reason --
 
@@ -173,7 +198,10 @@ test("unplanned edit/write is blocked with the plan-gate reason; other tools are
   assert.equal(await fire(s, "tool_call", readCall()), undefined);
 
   // Nested calls (codemode scripts) are the parent tool's business (§6).
-  const nested = await fire(s, "tool_call", { ...writeCall(), parentToolCallId: "parent-7" });
+  const nested = await fire(s, "tool_call", {
+    ...writeCall(),
+    parentToolCallId: "parent-7",
+  });
   assert.equal(nested, undefined);
 });
 
@@ -184,10 +212,18 @@ test("plan create unblocks editing; abandoned plan re-blocks; exempt unblocks ag
 
   await planEx(s, { op: "abandon", reason: "reqs changed" });
   const blocked = await fire(s, "tool_call", writeCall());
-  assert.equal(blocked?.block, true, "an abandoned plan does not unblock editing");
+  assert.equal(
+    blocked?.block,
+    true,
+    "an abandoned plan does not unblock editing",
+  );
 
   await planEx(s, { op: "exempt", reason: "single typo" });
-  assert.equal(await fire(s, "tool_call", writeCall()), undefined, "exempt unblocks editing");
+  assert.equal(
+    await fire(s, "tool_call", writeCall()),
+    undefined,
+    "exempt unblocks editing",
+  );
 });
 
 // -- ii. Per-handler fail-open ------------------------------------------------
@@ -201,7 +237,11 @@ test("fail-open: an internal fault returns undefined (never a block) and notifie
     "tool_call",
     poison({ toolCallId: "t9", input: {} }, "toolName"),
   );
-  assert.equal(r, undefined, "faulting tool_call handler must fail OPEN, not block");
+  assert.equal(
+    r,
+    undefined,
+    "faulting tool_call handler must fail OPEN, not block",
+  );
   assert.match(s.notifications.at(-1)!.text, /injected fault in toolName/);
   // Nothing stuck: a healthy call still behaves normally afterwards.
   const blocked = await fire(s, "tool_call", writeCall());
@@ -252,7 +292,11 @@ test("session_start adopts a restored plan from the session branch", async () =>
     { type: "custom", customType: "plan-gate", data: { state: snapshot } },
   ];
   await fire(s, "session_start", {});
-  assert.equal(await fire(s, "tool_call", editCall()), undefined, "restored plan unblocks editing");
+  assert.equal(
+    await fire(s, "tool_call", editCall()),
+    undefined,
+    "restored plan unblocks editing",
+  );
 });
 
 // -- iii. Kill-switch parse ----------------------------------------------------
@@ -277,11 +321,19 @@ test("PLAN_GATE_DISABLED: any non-empty value starts the gate disabled", async (
 test("PLAN_GATE_DISABLED empty or unset starts the gate enabled", async () => {
   delete process.env.PLAN_GATE_DISABLED;
   const s = setup();
-  assert.equal((await fire(s, "tool_call", editCall()))?.block, true, "unset → gated");
+  assert.equal(
+    (await fire(s, "tool_call", editCall()))?.block,
+    true,
+    "unset → gated",
+  );
   delete process.env.PLAN_GATE_DISABLED;
 
   const s2 = setup();
-  assert.equal((await fire(s2, "tool_call", editCall()))?.block, true, "empty → gated");
+  assert.equal(
+    (await fire(s2, "tool_call", editCall()))?.block,
+    true,
+    "empty → gated",
+  );
 });
 
 // -- iv. Exemption expiry on message_start ------------------------------------
@@ -312,14 +364,21 @@ test("exemption expires on the next genuine user message only", async () => {
   await fire(s, "message_start", { message: { role: "user" } });
   const blocked = await fire(s, "tool_call", writeCall());
   assert.equal(blocked?.block, true, "exempt expired on the next user message");
-  assert.ok(s.statuses.length > statusesBefore, "updateUi runs after the exemption-clear persist");
+  assert.ok(
+    s.statuses.length > statusesBefore,
+    "updateUi runs after the exemption-clear persist",
+  );
 });
 
 // -- v. Settle handler result shapes for all four actions ----------------------
 
 test("settle: allow (no active plan) returns undefined without touching state", async () => {
   const s = setup();
-  const r = await fire(s, "agent_before_settle", { entries: [], continue: false, outcome: "completed" });
+  const r = await fire(s, "agent_before_settle", {
+    entries: [],
+    continue: false,
+    outcome: "completed",
+  });
   assert.equal(r, undefined);
   assert.equal(s.entries.length, 0);
 });
@@ -327,7 +386,12 @@ test("settle: allow (no active plan) returns undefined without touching state", 
 test("settle: complete persists a completed plan and refreshes the status", async () => {
   const s = setup();
   await planEx(s, CREATE);
-  await planEx(s, { op: "set_requirement", id: 1, status: "met", evidence: "npm test: 42 passed" });
+  await planEx(s, {
+    op: "set_requirement",
+    id: 1,
+    status: "met",
+    evidence: "npm test: 42 passed",
+  });
   const statusCalls = s.statuses.length;
   const entriesBefore = s.entries.length;
   const r = await fire(s, "agent_before_settle", {
@@ -339,15 +403,25 @@ test("settle: complete persists a completed plan and refreshes the status", asyn
   const last = s.entries.at(-1)!;
   assert.equal(last.customType, "plan-gate");
   assert.equal((last.data as any).state.plan.status, "complete");
-  assert.ok(s.entries.length > entriesBefore, "plan-gate entry appended on completion");
-  assert.ok(s.statuses.length > statusCalls, "updateUi runs after the completion persist");
+  assert.ok(
+    s.entries.length > entriesBefore,
+    "plan-gate entry appended on completion",
+  );
+  assert.ok(
+    s.statuses.length > statusCalls,
+    "updateUi runs after the completion persist",
+  );
 });
 
 test("settle: force returns continue+verify message, persists the counter, and APPENDS to event.entries", async () => {
   const s = setup();
   await planEx(s, CREATE);
   await planEx(s, { op: "finish" });
-  const foreignDraft = { type: "custom", customType: "other-ext", data: { marker: true } };
+  const foreignDraft = {
+    type: "custom",
+    customType: "other-ext",
+    data: { marker: true },
+  };
   const statusCalls = s.statuses.length;
 
   const r: any = await fire(s, "agent_before_settle", {
@@ -367,13 +441,23 @@ test("settle: force returns continue+verify message, persists the counter, and A
   assert.equal(verify.type, "custom_message");
   assert.equal(verify.customType, "plan-gate-verify");
   assert.equal(verify.display, true);
-  assert.match(verify.content, /\[plan-gate\] You requested finish, but these requirements are still unresolved:/);
+  assert.match(
+    verify.content,
+    /\[plan-gate\] You requested finish, but these requirements are still unresolved:/,
+  );
   assert.match(verify.content, /- #1 done \(status: pending\)/);
   assert.match(verify.content, /set_requirement/);
 
   const last = s.entries.at(-1)!;
-  assert.equal((last.data as any).state.plan.settleForces, 1, "force persists the counter");
-  assert.ok(s.statuses.length > statusCalls, "updateUi runs after the force persist");
+  assert.equal(
+    (last.data as any).state.plan.settleForces,
+    1,
+    "force persists the counter",
+  );
+  assert.ok(
+    s.statuses.length > statusCalls,
+    "updateUi runs after the force persist",
+  );
 });
 
 test("settle: defer after MAX_SETTLE_FORCES returns the give-up warning entry only", async () => {
@@ -381,14 +465,32 @@ test("settle: defer after MAX_SETTLE_FORCES returns the give-up warning entry on
   await planEx(s, CREATE);
 
   // Two forced passes, then the loop guard gives up on the third settle.
-  const first: any = await fire(s, "agent_before_settle", { entries: [], continue: false, outcome: "completed" });
+  const first: any = await fire(s, "agent_before_settle", {
+    entries: [],
+    continue: false,
+    outcome: "completed",
+  });
   assert.equal(first.continue, true);
-  const second: any = await fire(s, "agent_before_settle", { entries: [], continue: false, outcome: "completed" });
+  const second: any = await fire(s, "agent_before_settle", {
+    entries: [],
+    continue: false,
+    outcome: "completed",
+  });
   assert.equal(second.continue, true);
 
-  const warningsBefore = s.notifications.filter((n) => n.type === "warning").length;
-  const third: any = await fire(s, "agent_before_settle", { entries: [], continue: false, outcome: "completed" });
-  assert.equal(third.continue, undefined, "a deferred settle does not continue");
+  const warningsBefore = s.notifications.filter(
+    (n) => n.type === "warning",
+  ).length;
+  const third: any = await fire(s, "agent_before_settle", {
+    entries: [],
+    continue: false,
+    outcome: "completed",
+  });
+  assert.equal(
+    third.continue,
+    undefined,
+    "a deferred settle does not continue",
+  );
   assert.equal(third.entries.length, 1);
   const draft = third.entries[0];
   assert.equal(draft.type, "custom");
@@ -414,8 +516,14 @@ test("plan execute persists state and refreshes the live status", async () => {
   const last = s.entries.at(-1)!;
   assert.equal(last.customType, "plan-gate");
   assert.equal((last.data as any).state.plan.goal, "ship");
-  assert.ok(s.entries.length > entriesBefore, "persist appends a plan-gate entry");
-  assert.ok(s.statuses.length > statusCalls, "updateUi runs right after persist");
+  assert.ok(
+    s.entries.length > entriesBefore,
+    "persist appends a plan-gate entry",
+  );
+  assert.ok(
+    s.statuses.length > statusCalls,
+    "updateUi runs right after persist",
+  );
   assert.match(
     s.statuses.at(-1)!.text ?? "",
     /^plan: steps 0\/1 · reqs 0\/1$/,
@@ -454,16 +562,33 @@ test("context: stale status dropped, fresh status appended last, latest guidelin
     display: true,
   };
   const plain = { role: "assistant", content: "thinking ahead" };
-  const foreign = { role: "user", content: "injected by another extension", customType: "other-ext" };
+  const foreign = {
+    role: "user",
+    content: "injected by another extension",
+    customType: "other-ext",
+  };
 
   const out: any = await fire(s, "context", {
-    messages: [staleStatus, guidelineOld, plain, verify, foreign, guidelineLatest],
+    messages: [
+      staleStatus,
+      guidelineOld,
+      plain,
+      verify,
+      foreign,
+      guidelineLatest,
+    ],
   });
   const messages = out.messages;
 
   // Every stale artifact is gone…
-  assert.ok(!messages.some((m: any) => m.content === "stale status"), "old status copies are pruned");
-  assert.ok(!messages.some((m: any) => m.content === "old guideline copy"), "older guideline deduped");
+  assert.ok(
+    !messages.some((m: any) => m.content === "stale status"),
+    "old status copies are pruned",
+  );
+  assert.ok(
+    !messages.some((m: any) => m.content === "old guideline copy"),
+    "older guideline deduped",
+  );
   // …and everything model-visible survives.
   assert.deepStrictEqual(
     messages.find((m: any) => m.customType === "plan-gate-verify"),
@@ -475,21 +600,45 @@ test("context: stale status dropped, fresh status appended last, latest guidelin
     guidelineLatest,
     "exactly the latest guideline copy stays",
   );
-  assert.ok(messages.some((m: any) => m.customType === "other-ext"), "foreign extensions untouched");
-  assert.ok(messages.some((m: any) => m.role === "assistant"), "transcript messages untouched");
+  assert.ok(
+    messages.some((m: any) => m.customType === "other-ext"),
+    "foreign extensions untouched",
+  );
+  assert.ok(
+    messages.some((m: any) => m.role === "assistant"),
+    "transcript messages untouched",
+  );
 
   // Exactly one fresh status, last, for the ACTIVE plan.
-  const statusesOut = messages.filter((m: any) => m.customType === "plan-gate-status");
+  const statusesOut = messages.filter(
+    (m: any) => m.customType === "plan-gate-status",
+  );
   assert.equal(statusesOut.length, 1, "exactly one status message per request");
   assert.match(statusesOut[0].content, /^\[plan-gate status\] Goal: ship/);
-  assert.equal(messages.at(-1).customType, "plan-gate-status", "status is positioned last (recency)");
+  assert.equal(
+    messages.at(-1).customType,
+    "plan-gate-status",
+    "status is positioned last (recency)",
+  );
 });
 
 test("context without an active plan: no status appended, guidelines deduped to latest", async () => {
   const s = setup();
-  const guidelineOld = { role: "custom", content: "g1", customType: "plan-gate-guideline" };
-  const guidelineLatest = { role: "custom", content: "g2", customType: "plan-gate-guideline" };
-  const stale = { role: "user", content: "stale", customType: "plan-gate-status" };
+  const guidelineOld = {
+    role: "custom",
+    content: "g1",
+    customType: "plan-gate-guideline",
+  };
+  const guidelineLatest = {
+    role: "custom",
+    content: "g2",
+    customType: "plan-gate-guideline",
+  };
+  const stale = {
+    role: "user",
+    content: "stale",
+    customType: "plan-gate-status",
+  };
   const out: any = await fire(s, "context", {
     messages: [stale, guidelineOld, guidelineLatest],
   });
@@ -508,7 +657,10 @@ test("before_agent_start injects the guideline exactly when it should", async ()
   assert.equal(injected.message.display, false);
   assert.match(injected.message.content, /op:"create"/);
   assert.match(injected.message.content, /op:"exempt"/);
-  assert.match(injected.message.content, /delegate substantial independent work items/);
+  assert.match(
+    injected.message.content,
+    /delegate substantial independent work items/,
+  );
 
   // Active plan → no guideline.
   await planEx(s, CREATE);
@@ -528,19 +680,33 @@ test("/plan-gate off|on toggles the gate and persists", async () => {
   assert.ok(handler, "the /plan-gate command is registered");
 
   await handler("off", s.ctx);
-  assert.equal(await fire(s, "tool_call", editCall()), undefined, "gate off → editing allowed");
+  assert.equal(
+    await fire(s, "tool_call", editCall()),
+    undefined,
+    "gate off → editing allowed",
+  );
   const persistedOff = s.entries.at(-1)!;
   assert.equal((persistedOff.data as any).state.enabled, false);
 
   await handler("on", s.ctx);
-  assert.equal((await fire(s, "tool_call", editCall()))?.block, true, "gate on → editing blocked again");
+  assert.equal(
+    (await fire(s, "tool_call", editCall()))?.block,
+    true,
+    "gate on → editing blocked again",
+  );
   assert.equal((s.entries.at(-1)!.data as any).state.enabled, true);
 
   // The restore path honors an enabled:false snapshot too (a branch whose
   // latest plan-gate entry is the off one).
-  s.sessionManager.getBranch = () => [{ type: "custom", customType: "plan-gate", data: persistedOff.data }];
+  s.sessionManager.getBranch = () => [
+    { type: "custom", customType: "plan-gate", data: persistedOff.data },
+  ];
   await fire(s, "session_start", {});
-  assert.equal(await fire(s, "tool_call", editCall()), undefined, "restored disabled state keeps the gate off");
+  assert.equal(
+    await fire(s, "tool_call", editCall()),
+    undefined,
+    "restored disabled state keeps the gate off",
+  );
 });
 
 // Pure-module cross-check used by the wiring tests above.

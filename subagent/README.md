@@ -14,7 +14,7 @@ package, 1.10.0), then adapted for this repo. One deliberate adaptation,
 confined to the vendored extension itself (`agents.ts`, `agents/*.md`):
 
 1. **Bundled agents.** Four agents ship with the extension in `agents/`:
-   `scout`, `planner`, `worker`, `reviewer` (see *Agent scopes* below for
+   `scout`, `planner`, `worker`, `reviewer` (see _Agent scopes_ below for
    precedence). Their frontmatter has **no `model:` line** — every child
    inherits the dispatching session's model, so the configured default just
    works and the bundle never pins an unavailable model. A `tools:` line in an
@@ -53,12 +53,12 @@ outside an already-trusted project agents directory are confirmed with the
 user before first run (`confirmProjectAgents`, default true); headless runs
 skip the dialog.
 
-| Agent | Tools | Role |
-| --- | --- | --- |
-| `scout` | read, grep, find, ls, bash | fast codebase recon, compressed handoff |
-| `planner` | read, grep, find, ls | implementation planning from a scout's context |
-| `worker` | all | autonomous implementation and file changes |
-| `reviewer` | read, grep, find, ls, bash | read-only quality/security review |
+| Agent      | Tools                      | Role                                           |
+| ---------- | -------------------------- | ---------------------------------------------- |
+| `scout`    | read, grep, find, ls, bash | fast codebase recon, compressed handoff        |
+| `planner`  | read, grep, find, ls       | implementation planning from a scout's context |
+| `worker`   | all                        | autonomous implementation and file changes     |
+| `reviewer` | read, grep, find, ls, bash | read-only quality/security review              |
 
 ## Shared-working-tree limitation
 

@@ -25,7 +25,9 @@ function hasEvidence(r: Requirement): boolean {
 }
 
 function requirementLines(reqs: Requirement[]): string {
-  return reqs.map((r) => `- #${r.id} ${r.text} (status: ${r.status})`).join("\n");
+  return reqs
+    .map((r) => `- #${r.id} ${r.text} (status: ${r.status})`)
+    .join("\n");
 }
 
 export function shouldBlockEdit(
@@ -54,7 +56,10 @@ export function unresolvedRequirements(s: GateState): Requirement[] {
   );
 }
 
-export function settleDecision(s: GateState, canContinue: boolean): SettleDecision {
+export function settleDecision(
+  s: GateState,
+  canContinue: boolean,
+): SettleDecision {
   if (!s.enabled || s.plan === null || s.plan.status !== "active") {
     return { action: "allow" };
   }

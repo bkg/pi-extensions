@@ -15,19 +15,26 @@ interface Call {
 
 type Responder = (call: Call) => Response | Promise<Response>;
 
-function makeStub(responders: Responder[]): { fetchImpl: FetchImpl; calls: Call[] } {
+function makeStub(responders: Responder[]): {
+  fetchImpl: FetchImpl;
+  calls: Call[];
+} {
   const calls: Call[] = [];
   const fetchImpl: FetchImpl = async (url, init) => {
     const call: Call = { url, init };
     calls.push(call);
     const responder = responders[calls.length - 1];
-    if (responder === undefined) throw new Error(`unexpected fetch call ${calls.length}`);
+    if (responder === undefined)
+      throw new Error(`unexpected fetch call ${calls.length}`);
     return await responder(call);
   };
   return { fetchImpl, calls };
 }
 
-async function expectMessage(promise: Promise<unknown>, message: string): Promise<void> {
+async function expectMessage(
+  promise: Promise<unknown>,
+  message: string,
+): Promise<void> {
   await assert.rejects(promise, (error: unknown) => {
     assert.ok(error instanceof Error, `expected Error, got ${String(error)}`);
     assert.equal(error.message, message);
@@ -46,7 +53,8 @@ async function captureError(promise: Promise<unknown>): Promise<Error> {
 }
 
 function assertFetchEnvelope(text: string, body: string): void {
-  const match = /^<untrusted_web_content kind="fetch" nonce="([0-9a-f]{16})">\n/.exec(text);
+  const match =
+    /^<untrusted_web_content kind="fetch" nonce="([0-9a-f]{16})">\n/.exec(text);
   assert.ok(match !== null, "missing fetch envelope");
   const nonce = match[1];
   assert.equal(
@@ -97,7 +105,8 @@ test("fetch constants pin the Jina endpoint and budget", () => {
 });
 
 test("runFetch returns Jina markdown with truncation metadata", async () => {
-  const body = "Title: Ex\nURL Source: https://example.com/\nMarkdown Content:\nhello";
+  const body =
+    "Title: Ex\nURL Source: https://example.com/\nMarkdown Content:\nhello";
   const stub = makeStub([() => new Response(body, { status: 200 })]);
 
   const result = await runFetch("https://example.com/", undefined, {
@@ -123,11 +132,16 @@ test("runFetch returns Jina markdown with truncation metadata", async () => {
   });
   assertFetchEnvelope(result.text, body);
 
-  const queryBody = "Title: Q\nURL Source: https://example.com/path?a=b&c=d\nMarkdown Content:\nq";
+  const queryBody =
+    "Title: Q\nURL Source: https://example.com/path?a=b&c=d\nMarkdown Content:\nq";
   const queryStub = makeStub([() => new Response(queryBody, { status: 200 })]);
-  const queryResult = await runFetch("https://example.com/path?a=b&c=d", 1_000, {
-    fetchImpl: queryStub.fetchImpl,
-  });
+  const queryResult = await runFetch(
+    "https://example.com/path?a=b&c=d",
+    1_000,
+    {
+      fetchImpl: queryStub.fetchImpl,
+    },
+  );
 
   assert.equal(
     queryStub.calls[0]?.url,
@@ -171,7 +185,9 @@ test("runFetch clamps maxChars into the documented range", async () => {
   assert.equal(withDefault.data.truncated, true);
   assert.equal(withDefault.data.chars, 20_000);
   assert.ok(
-    withDefault.text.includes(`\n[truncated: showing 20000 of ${total} characters]`),
+    withDefault.text.includes(
+      `\n[truncated: showing 20000 of ${total} characters]`,
+    ),
   );
 
   const minimum = makeStub([() => new Response(body, { status: 200 })]);
@@ -180,7 +196,9 @@ test("runFetch clamps maxChars into the documented range", async () => {
   });
   assert.equal(withMinimum.data.chars, 1_000);
   assert.ok(
-    withMinimum.text.includes(`\n[truncated: showing 1000 of ${total} characters]`),
+    withMinimum.text.includes(
+      `\n[truncated: showing 1000 of ${total} characters]`,
+    ),
   );
 
   const maximum = makeStub([() => new Response(body, { status: 200 })]);
@@ -189,7 +207,9 @@ test("runFetch clamps maxChars into the documented range", async () => {
   });
   assert.equal(withMaximum.data.chars, 50_000);
   assert.ok(
-    withMaximum.text.includes(`\n[truncated: showing 50000 of ${total} characters]`),
+    withMaximum.text.includes(
+      `\n[truncated: showing 50000 of ${total} characters]`,
+    ),
   );
 
   const floored = makeStub([() => new Response(body, { status: 200 })]);
@@ -211,7 +231,9 @@ test("runFetch rejects Jina error documents", async () => {
   for (const body of bodies) {
     const stub = makeStub([() => new Response(body, { status: 200 })]);
     await expectMessage(
-      runFetch("https://example.com/", undefined, { fetchImpl: stub.fetchImpl }),
+      runFetch("https://example.com/", undefined, {
+        fetchImpl: stub.fetchImpl,
+      }),
       "Web fetch failed: invalid response",
     );
     assert.equal(stub.calls.length, 1);
@@ -234,10 +256,7 @@ test("runFetch reads Title and URL Source only from the header section", async (
 
   assert.equal(result.data.title, "Real title");
   assert.equal(result.data.url, "https://real.example/");
-  assert.equal(
-    result.data.chars,
-    body.length,
-  );
+  assert.equal(result.data.chars, body.length);
 });
 
 test("runFetch falls back to the requested URL and an empty title", async () => {
@@ -257,14 +276,20 @@ test("runFetch reports status and size failures", async () => {
   for (const status of retryable) {
     const stub = makeStub([() => new Response("SENSITIVE-BODY", { status })]);
     await expectMessage(
-      runFetch("https://example.com/", undefined, { fetchImpl: stub.fetchImpl }),
+      runFetch("https://example.com/", undefined, {
+        fetchImpl: stub.fetchImpl,
+      }),
       `Web fetch failed: HTTP ${status} from Jina Reader; retry later`,
     );
   }
 
-  const notFound = makeStub([() => new Response("SENSITIVE-BODY", { status: 404 })]);
+  const notFound = makeStub([
+    () => new Response("SENSITIVE-BODY", { status: 404 }),
+  ]);
   await expectMessage(
-    runFetch("https://example.com/", undefined, { fetchImpl: notFound.fetchImpl }),
+    runFetch("https://example.com/", undefined, {
+      fetchImpl: notFound.fetchImpl,
+    }),
     "Web fetch failed: HTTP 404 from Jina Reader",
   );
 
@@ -272,7 +297,9 @@ test("runFetch reports status and size failures", async () => {
     () => new Response("x".repeat(FETCH_MAX_BYTES + 1), { status: 200 }),
   ]);
   await expectMessage(
-    runFetch("https://example.com/", undefined, { fetchImpl: tooLarge.fetchImpl }),
+    runFetch("https://example.com/", undefined, {
+      fetchImpl: tooLarge.fetchImpl,
+    }),
     "Web fetch failed: response too large",
   );
 });
@@ -285,13 +312,20 @@ test("runFetch maps a request timeout to the Jina timeout message", async (t) =>
   await started;
   t.mock.timers.tick(FETCH_TIMEOUT_MS);
 
-  await expectMessage(pending, "Web fetch failed: timeout from Jina Reader; retry later");
+  await expectMessage(
+    pending,
+    "Web fetch failed: timeout from Jina Reader; retry later",
+  );
 });
 
 test("runFetch names transport failures without echoing details", async () => {
-  const network = makeStub([() => Promise.reject(new TypeError("SENSITIVE-BODY"))]);
+  const network = makeStub([
+    () => Promise.reject(new TypeError("SENSITIVE-BODY")),
+  ]);
   await expectMessage(
-    runFetch("https://example.com/", undefined, { fetchImpl: network.fetchImpl }),
+    runFetch("https://example.com/", undefined, {
+      fetchImpl: network.fetchImpl,
+    }),
     "Web fetch failed: network error from Jina Reader",
   );
 
@@ -303,21 +337,27 @@ test("runFetch names transport failures without echoing details", async () => {
       }),
   ]);
   await expectMessage(
-    runFetch("https://example.com/", undefined, { fetchImpl: redirect.fetchImpl }),
+    runFetch("https://example.com/", undefined, {
+      fetchImpl: redirect.fetchImpl,
+    }),
     "Web fetch failed: invalid redirect from Jina Reader",
   );
   assert.equal(redirect.calls.length, 1);
 
   const tooMany = makeStub(
-    Array.from({ length: 4 }, () => () =>
-      new Response(null, {
-        status: 302,
-        headers: { location: "https://r.jina.ai/next" },
-      }),
+    Array.from(
+      { length: 4 },
+      () => () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://r.jina.ai/next" },
+        }),
     ),
   );
   await expectMessage(
-    runFetch("https://example.com/", undefined, { fetchImpl: tooMany.fetchImpl }),
+    runFetch("https://example.com/", undefined, {
+      fetchImpl: tooMany.fetchImpl,
+    }),
     "Web fetch failed: too many redirects from Jina Reader",
   );
   assert.equal(tooMany.calls.length, 4);
@@ -335,7 +375,10 @@ test("runFetch rethrows caller cancellation unchanged", async () => {
   controller.abort();
 
   await assert.rejects(pending, (error: unknown) => {
-    assert.ok(error instanceof CancelledError, `expected CancelledError, got ${String(error)}`);
+    assert.ok(
+      error instanceof CancelledError,
+      `expected CancelledError, got ${String(error)}`,
+    );
     assert.equal(error.message, "cancelled");
     assert.equal(error.reason, "cancelled");
     return true;
@@ -345,7 +388,10 @@ test("runFetch rethrows caller cancellation unchanged", async () => {
 test("runFetch validates the URL before any network call", async () => {
   const cases: Array<[string, string]> = [
     ["not a url SEL", "Web fetch failed: invalid URL"],
-    ["ftp://example.com/", "Web fetch failed: only http and https URLs are allowed"],
+    [
+      "ftp://example.com/",
+      "Web fetch failed: only http and https URLs are allowed",
+    ],
     [
       "https://user:pass@example.com/",
       "Web fetch failed: URLs with embedded credentials are not allowed",
@@ -372,7 +418,9 @@ test("no fetch error message leaks a URL or response body", async (t) => {
 
   errors.push(
     await captureError(
-      runFetch("SENSITIVE-QUERY", undefined, { fetchImpl: makeStub([]).fetchImpl }),
+      runFetch("SENSITIVE-QUERY", undefined, {
+        fetchImpl: makeStub([]).fetchImpl,
+      }),
     ),
   );
   errors.push(
@@ -390,7 +438,9 @@ test("no fetch error message leaks a URL or response body", async (t) => {
     ),
   );
 
-  const status = makeStub([() => new Response("SENSITIVE-BODY", { status: 429 })]);
+  const status = makeStub([
+    () => new Response("SENSITIVE-BODY", { status: 429 }),
+  ]);
   errors.push(
     await captureError(
       runFetch("https://example.com/SENSITIVE-QUERY", undefined, {
@@ -399,7 +449,9 @@ test("no fetch error message leaks a URL or response body", async (t) => {
     ),
   );
 
-  const invalid = makeStub([() => new Response("SENSITIVE-BODY", { status: 200 })]);
+  const invalid = makeStub([
+    () => new Response("SENSITIVE-BODY", { status: 200 }),
+  ]);
   errors.push(
     await captureError(
       runFetch("https://example.com/SENSITIVE-QUERY", undefined, {
@@ -409,7 +461,10 @@ test("no fetch error message leaks a URL or response body", async (t) => {
   );
 
   const tooLarge = makeStub([
-    () => new Response("SENSITIVE-BODY" + "x".repeat(FETCH_MAX_BYTES), { status: 200 }),
+    () =>
+      new Response("SENSITIVE-BODY" + "x".repeat(FETCH_MAX_BYTES), {
+        status: 200,
+      }),
   ]);
   errors.push(
     await captureError(
@@ -429,6 +484,9 @@ test("no fetch error message leaks a URL or response body", async (t) => {
 
   assert.equal(errors.length, 7);
   for (const error of errors) {
-    assert.doesNotMatch(error.message, /SENSITIVE-QUERY|SENSITIVE-BODY|example\.com/);
+    assert.doesNotMatch(
+      error.message,
+      /SENSITIVE-QUERY|SENSITIVE-BODY|example\.com/,
+    );
   }
 });

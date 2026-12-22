@@ -55,11 +55,13 @@ If the overlay and tool row fight over input/rendering, use the non-overlay moun
 ### Task 1: Activity store and JSONL line buffer
 
 **Files:**
+
 - Create: `subagent/run-activity.ts`
 - Create: `subagent/test/run-fixtures.ts`
 - Test: `subagent/test/run-activity.test.ts`
 
 **Interfaces:**
+
 - Consumes: `JsonAgentSessionEvent` from `@earendil-works/pi-coding-agent`; `Message` from `@earendil-works/pi-ai`.
 - Produces:
   - `type ChildStatus = "pending" | "running" | "completed" | "failed" | "aborted"`
@@ -81,42 +83,125 @@ If the overlay and tool row fight over input/rendering, use the non-overlay moun
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { RunActivity, type NewRun } from "../run-activity.ts";
 
-export function makeActivity(overrides: Partial<NewRun> = {}, now = 0): RunActivity {
+export function makeActivity(
+  overrides: Partial<NewRun> = {},
+  now = 0,
+): RunActivity {
   return new RunActivity(
-    { id: "tc:single", toolCallId: "tc", agent: "scout", task: "map the parser", ...overrides },
+    {
+      id: "tc:single",
+      toolCallId: "tc",
+      agent: "scout",
+      task: "map the parser",
+      ...overrides,
+    },
     now,
   );
 }
 
-const usage = { input: 100, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 110,
-  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.5 } };
+const usage = {
+  input: 100,
+  output: 10,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 110,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.5 },
+};
 
-export const assistantMessage = (content: unknown[], extra: Record<string, unknown> = {}) => ({
-  role: "assistant", content, api: "openai-completions", provider: "test", model: "test/model",
-  usage, stopReason: "stop", timestamp: 1, ...extra,
+export const assistantMessage = (
+  content: unknown[],
+  extra: Record<string, unknown> = {},
+) => ({
+  role: "assistant",
+  content,
+  api: "openai-completions",
+  provider: "test",
+  model: "test/model",
+  usage,
+  stopReason: "stop",
+  timestamp: 1,
+  ...extra,
 });
 
 export const messageEnd = (message: unknown) =>
   ({ type: "message_end", message }) as unknown as JsonAgentSessionEvent;
 export const textDelta = (delta: string, contentIndex = 0) =>
-  ({ type: "message_update", usage, assistantMessageEvent: { type: "text_delta", contentIndex, delta } }) as unknown as JsonAgentSessionEvent;
+  ({
+    type: "message_update",
+    usage,
+    assistantMessageEvent: { type: "text_delta", contentIndex, delta },
+  }) as unknown as JsonAgentSessionEvent;
 export const textEnd = (content: string, contentIndex = 0) =>
-  ({ type: "message_update", usage, assistantMessageEvent: { type: "text_end", contentIndex, content } }) as unknown as JsonAgentSessionEvent;
+  ({
+    type: "message_update",
+    usage,
+    assistantMessageEvent: { type: "text_end", contentIndex, content },
+  }) as unknown as JsonAgentSessionEvent;
 export const thinkingDelta = (delta: string, contentIndex = 0) =>
-  ({ type: "message_update", usage, assistantMessageEvent: { type: "thinking_delta", contentIndex, delta } }) as unknown as JsonAgentSessionEvent;
+  ({
+    type: "message_update",
+    usage,
+    assistantMessageEvent: { type: "thinking_delta", contentIndex, delta },
+  }) as unknown as JsonAgentSessionEvent;
 export const toolcallStart = (id: string, toolName: string, contentIndex = 0) =>
-  ({ type: "message_update", usage, assistantMessageEvent: { type: "toolcall_start", contentIndex, id, toolName } }) as unknown as JsonAgentSessionEvent;
+  ({
+    type: "message_update",
+    usage,
+    assistantMessageEvent: {
+      type: "toolcall_start",
+      contentIndex,
+      id,
+      toolName,
+    },
+  }) as unknown as JsonAgentSessionEvent;
 export const toolcallDelta = (delta: string, contentIndex = 0) =>
-  ({ type: "message_update", usage, assistantMessageEvent: { type: "toolcall_delta", contentIndex, delta } }) as unknown as JsonAgentSessionEvent;
-export const toolcallEnd = (id: string, name: string, args: Record<string, unknown>, contentIndex = 0) =>
-  ({ type: "message_update", usage, assistantMessageEvent: { type: "toolcall_end", contentIndex,
-    toolCall: { type: "toolCall", id, name, arguments: args } } }) as unknown as JsonAgentSessionEvent;
-export const toolStart = (toolCallId: string, toolName: string, args: Record<string, unknown> = {}) =>
-  ({ type: "tool_execution_start", toolCallId, toolName, args }) as unknown as JsonAgentSessionEvent;
+  ({
+    type: "message_update",
+    usage,
+    assistantMessageEvent: { type: "toolcall_delta", contentIndex, delta },
+  }) as unknown as JsonAgentSessionEvent;
+export const toolcallEnd = (
+  id: string,
+  name: string,
+  args: Record<string, unknown>,
+  contentIndex = 0,
+) =>
+  ({
+    type: "message_update",
+    usage,
+    assistantMessageEvent: {
+      type: "toolcall_end",
+      contentIndex,
+      toolCall: { type: "toolCall", id, name, arguments: args },
+    },
+  }) as unknown as JsonAgentSessionEvent;
+export const toolStart = (
+  toolCallId: string,
+  toolName: string,
+  args: Record<string, unknown> = {},
+) =>
+  ({
+    type: "tool_execution_start",
+    toolCallId,
+    toolName,
+    args,
+  }) as unknown as JsonAgentSessionEvent;
 export const toolUpdate = (toolCallId: string, toolName: string) =>
-  ({ type: "tool_execution_update", toolCallId, toolName, args: {}, partialResult: {} }) as unknown as JsonAgentSessionEvent;
+  ({
+    type: "tool_execution_update",
+    toolCallId,
+    toolName,
+    args: {},
+    partialResult: {},
+  }) as unknown as JsonAgentSessionEvent;
 export const toolEnd = (toolCallId: string, toolName: string) =>
-  ({ type: "tool_execution_end", toolCallId, toolName, result: {}, isError: false }) as unknown as JsonAgentSessionEvent;
+  ({
+    type: "tool_execution_end",
+    toolCallId,
+    toolName,
+    result: {},
+    isError: false,
+  }) as unknown as JsonAgentSessionEvent;
 ```
 
 - [ ] **Step 2: Write the failing tests**
@@ -128,7 +213,10 @@ test("parseChildLine ignores malformed/non-event lines; JsonLineBuffer carries s
   assert.equal(parseChildLine("not json"), null);
   assert.equal(parseChildLine(""), null);
   assert.equal(parseChildLine('{"no":"type"}'), null);
-  assert.equal(parseChildLine('{"type":"message_end","message":{}}')?.type, "message_end");
+  assert.equal(
+    parseChildLine('{"type":"message_end","message":{}}')?.type,
+    "message_end",
+  );
 
   const buffer = new JsonLineBuffer();
   assert.deepEqual(buffer.push('{"type":"message_end"'), []);
@@ -150,7 +238,10 @@ test("text/thinking deltas assemble, ends replace, message_end clears drafts", (
   assert.equal(run.draft.get(0)?.text, "Hello world");
   run.ingest(thinkingDelta("reason", 1), 4);
   assert.equal(run.draft.get(1), { kind: "thinking", text: "reason" });
-  run.ingest(messageEnd(assistantMessage([{ type: "text", text: "Hello world" }])), 5);
+  run.ingest(
+    messageEnd(assistantMessage([{ type: "text", text: "Hello world" }])),
+    5,
+  );
   assert.equal(run.draft.size, 0);
   assert.equal(run.messages.length, 1);
   assert.equal(run.eventCount, 5);
@@ -164,7 +255,19 @@ test("toolcall drafts track start/delta/end and clear on message_end", () => {
   assert.equal(run.toolDrafts.get(0)?.argsText, '{"pattern":');
   run.ingest(toolcallEnd("c1", "grep", { pattern: "x" }), 3);
   assert.deepEqual(run.toolDrafts.get(0)?.args, { pattern: "x" });
-  run.ingest(messageEnd(assistantMessage([{ type: "toolCall", id: "c1", name: "grep", arguments: { pattern: "x" } }])), 4);
+  run.ingest(
+    messageEnd(
+      assistantMessage([
+        {
+          type: "toolCall",
+          id: "c1",
+          name: "grep",
+          arguments: { pattern: "x" },
+        },
+      ]),
+    ),
+    4,
+  );
   assert.equal(run.toolDrafts.size, 0);
 });
 
@@ -194,9 +297,21 @@ test("usage accumulates once per assistant message; only user/assistant/toolResu
   assert.equal(run.model, "test/model");
   run.ingest(messageEnd({ role: "system", content: [] }), 3);
   run.ingest(messageEnd({ role: "user", content: [], timestamp: 1 }), 4);
-  run.ingest(messageEnd({ role: "toolResult", toolCallId: "t", toolName: "grep",
-    content: [{ type: "text", text: "hit" }], isError: false, timestamp: 2 }), 5);
-  assert.deepEqual(run.messages.map((m) => m.role), ["assistant", "assistant", "user", "toolResult"]);
+  run.ingest(
+    messageEnd({
+      role: "toolResult",
+      toolCallId: "t",
+      toolName: "grep",
+      content: [{ type: "text", text: "hit" }],
+      isError: false,
+      timestamp: 2,
+    }),
+    5,
+  );
+  assert.deepEqual(
+    run.messages.map((m) => m.role),
+    ["assistant", "assistant", "user", "toolResult"],
+  );
   assert.equal(run.usage.input, 200);
 });
 
@@ -205,7 +320,9 @@ test("malformed message_end and unknown/session events are ignored without throw
   assert.doesNotThrow(() => run.ingest(messageEnd({ role: "assistant" }), 200));
   assert.equal(run.messages.length, 0);
   assert.equal(run.usage.turns, 0);
-  assert.doesNotThrow(() => run.ingest({ type: "session", version: 3 } as any, 300));
+  assert.doesNotThrow(() =>
+    run.ingest({ type: "session", version: 3 } as any, 300),
+  );
   assert.doesNotThrow(() => run.ingest({ type: "mystery" } as any, 300));
   assert.equal(run.eventCount, 0);
   assert.equal(run.lastEventAt, 100);
@@ -252,7 +369,10 @@ test("registry ticker invalidates live runs, notifies, and stops after finish", 
   let invalidations = 0;
   let notifications = 0;
   runs.addListener(() => notifications++);
-  const run = runs.create({ id: "a", toolCallId: "tc", agent: "scout", task: "x" }, 0);
+  const run = runs.create(
+    { id: "a", toolCallId: "tc", agent: "scout", task: "x" },
+    0,
+  );
   runs.attachInvalidator(run.id, () => invalidations++);
   assert.equal(notifications, 1); // create notifies
   t.mock.timers.tick(TICK_MS);
@@ -269,17 +389,32 @@ test("registry ticker invalidates live runs, notifies, and stops after finish", 
 
 test("registry keeps concurrent tool calls separate", () => {
   const runs = new RunRegistry();
-  runs.create({ id: "tc1:single", toolCallId: "tc1", agent: "scout", task: "a" }, 1);
-  runs.create({ id: "tc2:single", toolCallId: "tc2", agent: "scout", task: "b" }, 2);
-  assert.deepEqual(runs.forTool("tc1").map((r) => r.id), ["tc1:single"]);
-  assert.deepEqual(runs.forTool("tc2").map((r) => r.id), ["tc2:single"]);
+  runs.create(
+    { id: "tc1:single", toolCallId: "tc1", agent: "scout", task: "a" },
+    1,
+  );
+  runs.create(
+    { id: "tc2:single", toolCallId: "tc2", agent: "scout", task: "b" },
+    2,
+  );
+  assert.deepEqual(
+    runs.forTool("tc1").map((r) => r.id),
+    ["tc1:single"],
+  );
+  assert.deepEqual(
+    runs.forTool("tc2").map((r) => r.id),
+    ["tc2:single"],
+  );
   runs.dispose();
 });
 
 test("retention drops oldest finished runs, never live ones, and handles all-live overflow", () => {
   const runs = new RunRegistry();
   for (let i = 0; i < 21; i++) {
-    const run = runs.create({ id: `r${i}`, toolCallId: "tc", agent: "scout", task: "x" }, i);
+    const run = runs.create(
+      { id: `r${i}`, toolCallId: "tc", agent: "scout", task: "x" },
+      i,
+    );
     if (i < 20) runs.finish(run.id, "completed", undefined, i + 100);
   }
   assert.equal(runs.list().length, MAX_RETAINED_RUNS);
@@ -287,7 +422,11 @@ test("retention drops oldest finished runs, never live ones, and handles all-liv
   assert.ok(runs.get("r20"));
 
   const allLive = new RunRegistry();
-  for (let i = 0; i < 21; i++) allLive.create({ id: `l${i}`, toolCallId: "tc", agent: "scout", task: "x" }, i);
+  for (let i = 0; i < 21; i++)
+    allLive.create(
+      { id: `l${i}`, toolCallId: "tc", agent: "scout", task: "x" },
+      i,
+    );
   assert.equal(allLive.list().length, 21);
   allLive.finish("l0", "completed", undefined, 100);
   assert.equal(allLive.list().length, MAX_RETAINED_RUNS);
@@ -354,11 +493,13 @@ git commit -m "feat(subagent): add live run activity store"
 ### Task 2: Shared formatters and activity suffix
 
 **Files:**
+
 - Create: `subagent/run-format.ts`
 - Modify: `subagent/index.ts` (remove the moved helpers and local `UsageStats`/`ChildStatus` duplicates)
 - Test: `subagent/test/run-format.test.ts`
 
 **Interfaces:**
+
 - Consumes: `RunActivity`/`UsageStats` from `./run-activity.ts`; `formatReadLineRange` from `@earendil-works/pi-coding-agent`.
 - Produces:
   - `formatTokens(count: number): string`
@@ -381,16 +522,36 @@ test("formatDuration pins the display rules", () => {
 
 test("formatUsageStats keeps the existing part order", () => {
   assert.equal(
-    formatUsageStats({ input: 6100, output: 84, cacheRead: 256, cacheWrite: 0, cost: 0.00096,
-      contextTokens: 6200, turns: 1 }, "opencode-go/deepseek-v4.1-flash"),
+    formatUsageStats(
+      {
+        input: 6100,
+        output: 84,
+        cacheRead: 256,
+        cacheWrite: 0,
+        cost: 0.00096,
+        contextTokens: 6200,
+        turns: 1,
+      },
+      "opencode-go/deepseek-v4.1-flash",
+    ),
     "1 turn ↑6.1k ↓84 R256 $0.0010 ctx:6.2k opencode-go/deepseek-v4.1-flash",
   );
 });
 
 test("formatToolCall summarizes the built-in tools", () => {
   const fg = (_c: string, t: string) => t;
-  assert.equal(formatToolCall("grep", { pattern: "x", path: "src" }, fg), "grep /x/ in src");
-  assert.equal(formatToolCall("read", { file_path: "/tmp/x.ts", offset: 10, limit: 20 }, fg), "read /tmp/x.ts:10-29");
+  assert.equal(
+    formatToolCall("grep", { pattern: "x", path: "src" }, fg),
+    "grep /x/ in src",
+  );
+  assert.equal(
+    formatToolCall(
+      "read",
+      { file_path: "/tmp/x.ts", offset: 10, limit: 20 },
+      fg,
+    ),
+    "read /tmp/x.ts:10-29",
+  );
   assert.equal(formatToolCall("bash", { command: "ls -la" }, fg), "$ ls -la");
 });
 
@@ -399,7 +560,10 @@ test("formatActivity: starting, tool, calling, writing, thinking, waiting", () =
   const run = makeActivity({}, 1000);
   assert.equal(formatActivity(run, 1000, fg), "0.0s · starting");
   run.ingest(toolStart("t", "grep", { pattern: "foo", path: "src" }), 10_000);
-  assert.equal(formatActivity(run, 12_000, fg), "11s · grep /foo/ in src · 2.0s");
+  assert.equal(
+    formatActivity(run, 12_000, fg),
+    "11s · grep /foo/ in src · 2.0s",
+  );
 
   const calling = makeActivity({}, 0);
   calling.ingest(toolcallStart("c1", "grep"), 0);
@@ -422,7 +586,10 @@ test("formatActivity: quiet starts at 20s, is warning-colored, and clears on an 
   const fg = (c: string, t: string) => `<${c}>${t}</>`;
   const run = makeActivity({}, 0);
   assert.equal(formatActivity(run, 19_999, fg), "19s · starting");
-  assert.equal(formatActivity(run, 20_000, fg), "20s · starting<warning> · quiet 20s</>");
+  assert.equal(
+    formatActivity(run, 20_000, fg),
+    "20s · starting<warning> · quiet 20s</>",
+  );
   run.ingest(toolUpdate("t", "grep"), 30_000);
   assert.equal(formatActivity(run, 30_000, fg), "30s · waiting for model…");
 });
@@ -449,11 +616,13 @@ Cut `formatTokens`, `formatUsageStats`, and `formatToolCall` from `subagent/inde
 - [ ] **Step 4: Add `formatDuration` and `formatActivity`**
 
 `formatDuration`:
+
 - `< 10_000`: `${(ms / 1000).toFixed(1)}s`
 - `< 60_000`: `${Math.floor(ms / 1000)}s`
 - otherwise `${Math.floor(ms / 60_000)}m ${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}s`
 
 `formatActivity(run, now, fg)`:
+
 - pending → `"queued"`
 - final status → `formatDuration(run.elapsedMs(now))`
 - running: `elapsed = formatDuration(run.elapsedMs(now))`; `state`:
@@ -488,10 +657,12 @@ git commit -m "refactor(subagent): share formatters and add activity suffix"
 ### Task 3: Wire the activity store into execution
 
 **Files:**
+
 - Modify: `subagent/index.ts`
 - Test: existing `subagent/test/*.test.ts` plus manual smoke checks
 
 **Interfaces:**
+
 - Consumes: `RunActivity`, `RunRegistry`, `JsonLineBuffer`, `parseChildLine` from Task 1; `formatActivity` from Task 2.
 - Produces: `SingleResult` unchanged externally; every child run has a registry record with final status, error, messages, usage, and stderr tail; `SingleResult` snapshots from `RunActivity` at `message_end` and finish.
 
@@ -570,10 +741,12 @@ git commit -m "feat(subagent): feed execution through the activity registry"
 ### Task 4: Inline activity line
 
 **Files:**
+
 - Modify: `subagent/index.ts`
 - Test: manual rendering check (formatting is already pinned by Task 2 tests)
 
 **Interfaces:**
+
 - Consumes: `formatActivity`, `RunRegistry.get`/`forTool`/`attachInvalidator`.
 - Produces: live `· Ns · action · quiet Ns` suffixes on single, chain-step, and parallel-agent rows.
 
@@ -636,10 +809,12 @@ git commit -m "feat(subagent): show live elapsed and quiet time in tool rows"
 ### Task 5: Transcript block builder and caps (pure)
 
 **Files:**
+
 - Create: `subagent/run-drawer.ts` (pure helpers only in this task)
 - Create: `subagent/test/run-drawer.test.ts`
 
 **Interfaces:**
+
 - Consumes: `RunRegistry`, `RunActivity`, `formatToolCall`, `formatDuration`, `formatActivity`.
 - Produces:
   - `type TranscriptBlock = { kind: "task"; text: string } | { kind: "text"; text: string; streaming: boolean } | { kind: "thinking"; text: string } | { kind: "toolCall"; toolCallId?: string; toolName: string; args: Record<string, unknown>; live?: boolean; elapsedMs?: number } | { kind: "toolResult"; toolCallId: string; toolName: string; text: string; isError: boolean } | { kind: "notice"; text: string; level?: "warning" | "error" }`
@@ -654,54 +829,128 @@ git commit -m "feat(subagent): show live elapsed and quiet time in tool rows"
 ```ts
 test("filterRuns orders live first, finished newest-first, and matches agent or id", () => {
   const runs = new RunRegistry();
-  const old = runs.create({ id: "tc:d:0", toolCallId: "tc", agent: "scout", task: "a", status: "pending" }, 0);
-  old.start(0); runs.finish("tc:d:0", "completed", undefined, 100);
-  runs.create({ id: "tc:d:1", toolCallId: "tc", agent: "worker", task: "b", status: "pending" }, 200);
-  runs.create({ id: "tc:d:2", toolCallId: "tc", agent: "reviewer", task: "c" }, 300);
+  const old = runs.create(
+    {
+      id: "tc:d:0",
+      toolCallId: "tc",
+      agent: "scout",
+      task: "a",
+      status: "pending",
+    },
+    0,
+  );
+  old.start(0);
+  runs.finish("tc:d:0", "completed", undefined, 100);
+  runs.create(
+    {
+      id: "tc:d:1",
+      toolCallId: "tc",
+      agent: "worker",
+      task: "b",
+      status: "pending",
+    },
+    200,
+  );
+  runs.create(
+    { id: "tc:d:2", toolCallId: "tc", agent: "reviewer", task: "c" },
+    300,
+  );
   const ordered = filterRuns(runs.list());
-  assert.deepEqual(ordered.map((r) => r.agent), ["reviewer", "worker", "scout"]);
-  assert.deepEqual(filterRuns(runs.list(), "WORK").map((r) => r.agent), ["worker"]);
-  assert.deepEqual(filterRuns(runs.list(), "d:1").map((r) => r.agent), ["worker"]);
+  assert.deepEqual(
+    ordered.map((r) => r.agent),
+    ["reviewer", "worker", "scout"],
+  );
+  assert.deepEqual(
+    filterRuns(runs.list(), "WORK").map((r) => r.agent),
+    ["worker"],
+  );
+  assert.deepEqual(
+    filterRuns(runs.list(), "d:1").map((r) => r.agent),
+    ["worker"],
+  );
   runs.dispose();
 });
 
 test("buildTranscriptBlocks keeps order, hides thinking, and includes live tool calls once", () => {
   const run = makeActivity({}, 0);
-  run.ingest(messageEnd(assistantMessage([
-    { type: "thinking", thinking: "secret" },
-    { type: "text", text: "hello" },
-    { type: "toolCall", id: "t1", name: "grep", arguments: { pattern: "x", path: "src" } },
-  ])), 1);
+  run.ingest(
+    messageEnd(
+      assistantMessage([
+        { type: "thinking", thinking: "secret" },
+        { type: "text", text: "hello" },
+        {
+          type: "toolCall",
+          id: "t1",
+          name: "grep",
+          arguments: { pattern: "x", path: "src" },
+        },
+      ]),
+    ),
+    1,
+  );
   run.ingest(toolStart("t1", "grep", { pattern: "x", path: "src" }), 2);
-  run.ingest(messageEnd({ role: "toolResult", toolCallId: "t1", toolName: "grep",
-    content: [{ type: "text", text: "src/a.ts:1:x" }], isError: false, timestamp: 3 }), 3);
+  run.ingest(
+    messageEnd({
+      role: "toolResult",
+      toolCallId: "t1",
+      toolName: "grep",
+      content: [{ type: "text", text: "src/a.ts:1:x" }],
+      isError: false,
+      timestamp: 3,
+    }),
+    3,
+  );
   run.ingest(textDelta("partial"), 4);
   const blocks = buildTranscriptBlocks(run, false, 4_000);
-  assert.deepEqual(blocks.map((b) => b.kind), ["task", "text", "toolCall", "toolResult", "text"]);
+  assert.deepEqual(
+    blocks.map((b) => b.kind),
+    ["task", "text", "toolCall", "toolResult", "text"],
+  );
   assert.equal((blocks.find((b) => b.kind === "toolCall") as any).live, true);
   assert.equal((blocks.at(-1) as { streaming: boolean }).streaming, true);
   assert.ok(!blocks.some((b) => b.kind === "thinking"));
-  assert.ok(buildTranscriptBlocks(run, true, 4_000).some((b) => b.kind === "thinking"));
+  assert.ok(
+    buildTranscriptBlocks(run, true, 4_000).some((b) => b.kind === "thinking"),
+  );
   run.finish("completed", undefined, 5_000);
-  assert.equal((buildTranscriptBlocks(run, false, 6_000).at(-1) as { streaming: boolean }).streaming, false);
+  assert.equal(
+    (buildTranscriptBlocks(run, false, 6_000).at(-1) as { streaming: boolean })
+      .streaming,
+    false,
+  );
 });
 
 test("streaming toolcall draft becomes a live toolCall block", () => {
   const run = makeActivity({}, 0);
   run.ingest(toolcallStart("c1", "grep"), 1);
-  const block = buildTranscriptBlocks(run, false, 2_000).find((b) => b.kind === "toolCall") as any;
+  const block = buildTranscriptBlocks(run, false, 2_000).find(
+    (b) => b.kind === "toolCall",
+  ) as any;
   assert.equal(block.toolName, "grep");
   assert.equal(block.live, true);
 });
 
 test("tool result preview is capped at 8 lines and 1 KB bytes; non-text blocks are labeled", () => {
   const run = makeActivity();
-  run.ingest(messageEnd({ role: "toolResult", toolCallId: "t", toolName: "bash",
-    content: [
-      { type: "text", text: Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n") },
-      { type: "image", data: "", mimeType: "image/png" },
-    ], isError: true, timestamp: 1 }));
-  const block = buildTranscriptBlocks(run, false).find((b) => b.kind === "toolResult") as { text: string; isError: boolean };
+  run.ingest(
+    messageEnd({
+      role: "toolResult",
+      toolCallId: "t",
+      toolName: "bash",
+      content: [
+        {
+          type: "text",
+          text: Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n"),
+        },
+        { type: "image", data: "", mimeType: "image/png" },
+      ],
+      isError: true,
+      timestamp: 1,
+    }),
+  );
+  const block = buildTranscriptBlocks(run, false).find(
+    (b) => b.kind === "toolResult",
+  ) as { text: string; isError: boolean };
   assert.equal(block.text.split("\n").length <= 8, true);
   assert.equal(Buffer.byteLength(block.text, "utf8") <= 1024, true);
   assert.match(block.text, /\[image\]/);
@@ -709,14 +958,19 @@ test("tool result preview is capped at 8 lines and 1 KB bytes; non-text blocks a
 });
 
 test("capTranscriptBlocks keeps the last 500 blocks, flags the cut, and caps block bytes", () => {
-  const blocks = Array.from({ length: 600 }, (_, i) => ({ kind: "notice" as const, text: `n${i}` }));
+  const blocks = Array.from({ length: 600 }, (_, i) => ({
+    kind: "notice" as const,
+    text: `n${i}`,
+  }));
   const capped = capTranscriptBlocks(blocks);
   assert.equal(capped.length, 501);
   assert.equal(capped[0].kind, "notice");
   assert.match(capped[0].text, /earlier output omitted/);
   assert.equal(capped.at(-1)?.text, "n599");
 
-  const huge = capTranscriptBlocks([{ kind: "text", text: "x".repeat(9000), streaming: false }]);
+  const huge = capTranscriptBlocks([
+    { kind: "text", text: "x".repeat(9000), streaming: false },
+  ]);
   const text = (huge[0] as { text: string }).text;
   assert.equal(Buffer.byteLength(text, "utf8") <= 8192, true);
   assert.match(text, /truncated/);
@@ -760,11 +1014,13 @@ git commit -m "feat(subagent): build and cap live transcript blocks"
 ### Task 6: `/agents` drawer UI, viewport, and registration
 
 **Files:**
+
 - Modify: `subagent/run-drawer.ts`
 - Modify: `subagent/index.ts` (one registration call)
 - Modify: `subagent/test/run-drawer.test.ts`
 
 **Interfaces:**
+
 - Consumes: Task 5 helpers; `RunRegistry`, `RunActivity`, `formatToolCall`, `formatDuration`, `formatActivity`, `Theme`/`getMarkdownTheme`, pi-tui `Component`, `Container`, `Text`, `Markdown`, `truncateToWidth`.
 - Produces:
   - `function sliceViewport<T>(lines: T[], scrollTop: number, height: number): { lines: T[]; scrollTop: number }`
@@ -781,7 +1037,10 @@ If Task 0 chose the docked fallback, mount with `ctx.ui.custom(factory)` and no 
 Add to `subagent/test/run-drawer.test.ts`:
 
 ```ts
-const fakeTheme = { fg: (_c: string, t: string) => t, bold: (t: string) => t } as Theme;
+const fakeTheme = {
+  fg: (_c: string, t: string) => t,
+  bold: (t: string) => t,
+} as Theme;
 const fakeKeybindings = {
   matches: (data: string, binding: string) =>
     ({
@@ -794,18 +1053,32 @@ const fakeKeybindings = {
     })[binding] === data,
 } as unknown as KeybindingsManager;
 
-function makeDrawer(runs: RunRegistry, options: Partial<AgentDrawerOptions> = {}) {
+function makeDrawer(
+  runs: RunRegistry,
+  options: Partial<AgentDrawerOptions> = {},
+) {
   return new AgentDrawer({
-    runs, theme: fakeTheme, keybindings: fakeKeybindings,
-    requestRender() {}, done() {}, maxHeight: () => 12, ...options,
+    runs,
+    theme: fakeTheme,
+    keybindings: fakeKeybindings,
+    requestRender() {},
+    done() {},
+    maxHeight: () => 12,
+    ...options,
   });
 }
 
 test("drawer clamps output to maxHeight and scrolls/follows the transcript", () => {
   const runs = new RunRegistry();
-  const run = runs.create({ id: "tc:single", toolCallId: "tc", agent: "scout", task: "x" }, 0);
+  const run = runs.create(
+    { id: "tc:single", toolCallId: "tc", agent: "scout", task: "x" },
+    0,
+  );
   for (let i = 0; i < 20; i++) {
-    run.ingest(messageEnd(assistantMessage([{ type: "text", text: `line ${i}` }])), i + 1);
+    run.ingest(
+      messageEnd(assistantMessage([{ type: "text", text: `line ${i}` }])),
+      i + 1,
+    );
   }
   const drawer = makeDrawer(runs, { maxHeight: () => 12 });
   drawer.handleInput("enter");
@@ -824,7 +1097,10 @@ test("drawer clamps output to maxHeight and scrolls/follows the transcript", () 
 test("double k aborts live runs; second press after expiry re-arms; esc clears arm; close clears timer", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const runs = new RunRegistry();
-  const run = runs.create({ id: "tc:single", toolCallId: "tc", agent: "scout", task: "x" }, 0);
+  const run = runs.create(
+    { id: "tc:single", toolCallId: "tc", agent: "scout", task: "x" },
+    0,
+  );
   let aborted = 0;
   run.controller.signal.addEventListener("abort", () => aborted++);
   const drawer = makeDrawer(runs, { initialRunId: run.id });
@@ -834,7 +1110,10 @@ test("double k aborts live runs; second press after expiry re-arms; esc clears a
   assert.equal(aborted, 1);
   drawer.close();
 
-  const run2 = runs.create({ id: "tc2:single", toolCallId: "tc2", agent: "scout", task: "y" }, 1);
+  const run2 = runs.create(
+    { id: "tc2:single", toolCallId: "tc2", agent: "scout", task: "y" },
+    1,
+  );
   const drawer2 = makeDrawer(runs, { initialRunId: run2.id });
   drawer2.handleInput("k");
   drawer2.handleInput("escape");
@@ -851,8 +1130,14 @@ test("double k aborts live runs; second press after expiry re-arms; esc clears a
 
 test("esc returns to list when opened from it and closes when opened directly", () => {
   const runs = new RunRegistry();
-  const a = runs.create({ id: "tc:d:0", toolCallId: "tc", agent: "scout", task: "a" }, 0);
-  runs.create({ id: "tc:d:1", toolCallId: "tc", agent: "worker", task: "b" }, 1);
+  const a = runs.create(
+    { id: "tc:d:0", toolCallId: "tc", agent: "scout", task: "a" },
+    0,
+  );
+  runs.create(
+    { id: "tc:d:1", toolCallId: "tc", agent: "worker", task: "b" },
+    1,
+  );
   let closed = 0;
   const drawer = makeDrawer(runs, { done: () => closed++ });
   drawer.handleInput("enter");
@@ -873,10 +1158,22 @@ test("registerAgentDrawer reports no runs without opening the drawer", async () 
   let opened = false;
   let handler: ((args: string, ctx: any) => Promise<void>) | undefined;
   const pi = {
-    registerCommand: (_name: string, opts: any) => { handler = opts.handler; },
+    registerCommand: (_name: string, opts: any) => {
+      handler = opts.handler;
+    },
     registerShortcut: () => {},
   } as any;
-  const ctx = { mode: "tui", ui: { notify: (m: string) => { notified = m; }, custom: () => { opened = true; } } } as any;
+  const ctx = {
+    mode: "tui",
+    ui: {
+      notify: (m: string) => {
+        notified = m;
+      },
+      custom: () => {
+        opened = true;
+      },
+    },
+  } as any;
   const runs = new RunRegistry();
   registerAgentDrawer(pi, runs);
   await handler!("", ctx);
@@ -905,7 +1202,7 @@ Expected: FAIL — `AgentDrawer`/`registerAgentDrawer` do not exist.
     - finalized text → `Markdown` with `getMarkdownTheme()`, streaming text → `Text` + `▍`;
     - thinking → dim `Text` with `✎ `;
     - toolCall → `→ ` + `formatToolCall(...)` plus live elapsed when `live`;
-    - toolResult → muted/error indented `  ↳ ` preview;
+    - toolResult → muted/error indented ` ↳` preview;
     - notice → warning/error `Text`.
   - Apply `sliceViewport(bodyLines, follow ? max(0, bodyLines.length - bodyHeight) : scrollTop, bodyHeight)`; when `follow`, keep `scrollTop` at the end. Frame with `┌─ agents ─…┐`/`│ … │`/`└…┘` using `truncateToWidth`; return at most `maxHeight` lines. Footer includes key hints and, when armed, `press k again to abort`.
 - `handleInput(data)`:
@@ -918,15 +1215,32 @@ Expected: FAIL — `AgentDrawer`/`registerAgentDrawer` do not exist.
 
 ```ts
 const open = async (ctx: ExtensionContext, filter?: string) => {
-  if (ctx.mode !== "tui") { ctx.ui.notify("subagents: TUI only", "info"); return; }
+  if (ctx.mode !== "tui") {
+    ctx.ui.notify("subagents: TUI only", "info");
+    return;
+  }
   const matching = filterRuns(runs.list(), filter);
-  if (matching.length === 0) { ctx.ui.notify("subagents: no runs", "info"); return; }
-  await ctx.ui.custom<void>((tui, theme, keybindings, done) => new AgentDrawer({
-    runs, theme, keybindings, done: () => done(undefined), filter,
-    initialRunId: matching.length === 1 ? matching[0].id : undefined,
-    requestRender: () => tui.requestRender(),
-    maxHeight: () => Math.floor(tui.terminal.rows * 0.85),
-  }), { overlay: true, overlayOptions: { anchor: "center", width: "90%", maxHeight: "85%" } });
+  if (matching.length === 0) {
+    ctx.ui.notify("subagents: no runs", "info");
+    return;
+  }
+  await ctx.ui.custom<void>(
+    (tui, theme, keybindings, done) =>
+      new AgentDrawer({
+        runs,
+        theme,
+        keybindings,
+        done: () => done(undefined),
+        filter,
+        initialRunId: matching.length === 1 ? matching[0].id : undefined,
+        requestRender: () => tui.requestRender(),
+        maxHeight: () => Math.floor(tui.terminal.rows * 0.85),
+      }),
+    {
+      overlay: true,
+      overlayOptions: { anchor: "center", width: "90%", maxHeight: "85%" },
+    },
+  );
 };
 pi.registerCommand("agents", {
   description: "Inspect running and recent subagent sessions",
@@ -938,7 +1252,7 @@ pi.registerShortcut("ctrl+shift+a", {
 });
 ```
 
-  Use `ExtensionContext` for `open` so both command and shortcut handlers typecheck. If Task 0 chose the docked fallback, omit the second argument to `ctx.ui.custom`.
+Use `ExtensionContext` for `open` so both command and shortcut handlers typecheck. If Task 0 chose the docked fallback, omit the second argument to `ctx.ui.custom`.
 
 In `index.ts`, call `registerAgentDrawer(pi, runs);` after the registry creation.
 

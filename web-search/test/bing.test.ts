@@ -14,7 +14,10 @@ interface Call {
   init?: RequestInit;
 }
 
-function makeStub(responses: Array<() => Response>): { fetchImpl: FetchImpl; calls: Call[] } {
+function makeStub(responses: Array<() => Response>): {
+  fetchImpl: FetchImpl;
+  calls: Call[];
+} {
   const calls: Call[] = [];
   const fetchImpl: FetchImpl = async (url, init) => {
     calls.push({ url, init });
@@ -25,7 +28,10 @@ function makeStub(responses: Array<() => Response>): { fetchImpl: FetchImpl; cal
   return { fetchImpl, calls };
 }
 
-function headerValue(init: RequestInit | undefined, name: string): string | null {
+function headerValue(
+  init: RequestInit | undefined,
+  name: string,
+): string | null {
   const headers = init?.headers;
   if (headers === undefined) return null;
   const lower = name.toLowerCase();
@@ -37,9 +43,15 @@ function headerValue(init: RequestInit | undefined, name: string): string | null
   return null;
 }
 
-async function expectReason(promise: Promise<unknown>, reason: string): Promise<void> {
+async function expectReason(
+  promise: Promise<unknown>,
+  reason: string,
+): Promise<void> {
   await assert.rejects(promise, (error: unknown) => {
-    assert.ok(error instanceof RequestError, `expected RequestError, got ${String(error)}`);
+    assert.ok(
+      error instanceof RequestError,
+      `expected RequestError, got ${String(error)}`,
+    );
     assert.equal(error.reason, reason);
     assert.equal(error.message, reason);
     return true;
@@ -68,13 +80,21 @@ test("bing constants pin the RSS endpoint and budget", () => {
 
 test("parseBingRss preserves order, collapses whitespace, and stops at maxResults", () => {
   const xml = rss(
-    item("  First\n result ", "https://example.com/one?a=1&amp;b=2", "  one\n snippet "),
+    item(
+      "  First\n result ",
+      "https://example.com/one?a=1&amp;b=2",
+      "  one\n snippet ",
+    ),
     item("Second", "https://example.com/two", "two"),
     item("Third", "https://example.com/three", "three"),
   );
 
   assert.deepEqual(parseBingRss(xml, 10), [
-    { title: "First result", url: "https://example.com/one?a=1&b=2", snippet: "one snippet" },
+    {
+      title: "First result",
+      url: "https://example.com/one?a=1&b=2",
+      snippet: "one snippet",
+    },
     { title: "Second", url: "https://example.com/two", snippet: "two" },
     { title: "Third", url: "https://example.com/three", snippet: "three" },
   ]);
@@ -87,7 +107,9 @@ test("parseBingRss preserves order, collapses whitespace, and stops at maxResult
 });
 
 test("parseBingRss strips HTML before decoding entities (CDATA description)", () => {
-  const xml = rss(item("T", "https://example.com/", "<![CDATA[A <b>bold</b> &amp; fine]]>"));
+  const xml = rss(
+    item("T", "https://example.com/", "<![CDATA[A <b>bold</b> &amp; fine]]>"),
+  );
   assert.equal(parseBingRss(xml, 1)[0]?.snippet, "A bold & fine");
 });
 
@@ -98,13 +120,22 @@ test("parseBingRss decodes entity-only descriptions after stripping", () => {
 
 test("parseBingRss strips HTML tags from descriptions in one pass", () => {
   const xml = rss(
-    item("T", "https://example.com/", "<p>Hello <b>bold</b> and <i>italic</i> &amp; fine</p>"),
+    item(
+      "T",
+      "https://example.com/",
+      "<p>Hello <b>bold</b> and <i>italic</i> &amp; fine</p>",
+    ),
   );
-  assert.equal(parseBingRss(xml, 1)[0]?.snippet, "Hello bold and italic & fine");
+  assert.equal(
+    parseBingRss(xml, 1)[0]?.snippet,
+    "Hello bold and italic & fine",
+  );
 });
 
 test("parseBingRss keeps a description-less item with an empty snippet", () => {
-  const xml = rss("<item><title>T</title><link>https://example.com/</link></item>");
+  const xml = rss(
+    "<item><title>T</title><link>https://example.com/</link></item>",
+  );
   assert.deepEqual(parseBingRss(xml, 1), [
     { title: "T", url: "https://example.com/", snippet: "" },
   ]);
@@ -140,18 +171,27 @@ test("parseBingRss accepts only http(s) links", () => {
 
 test("parseBingRss returns [] for bodies with no items", () => {
   assert.deepEqual(parseBingRss(rss(), 5), []);
-  assert.deepEqual(parseBingRss("<html><body>verify you are human</body></html>", 5), []);
+  assert.deepEqual(
+    parseBingRss("<html><body>verify you are human</body></html>", 5),
+    [],
+  );
 });
 
 test("parseBingRss never throws on malformed XML", () => {
-  assert.deepEqual(parseBingRss("<rss><channel><item><title>Open</title>", 5), []);
+  assert.deepEqual(
+    parseBingRss("<rss><channel><item><title>Open</title>", 5),
+    [],
+  );
 
   const partial = `<rss><channel>${item("Good", "https://example.com/good", "ok")}<item><title>Open</title>`;
   assert.deepEqual(parseBingRss(partial, 5), [
     { title: "Good", url: "https://example.com/good", snippet: "ok" },
   ]);
 
-  assert.deepEqual(parseBingRss("<item>".repeat(10) + "<title>x</title>", 5), []);
+  assert.deepEqual(
+    parseBingRss("<item>".repeat(10) + "<title>x</title>", 5),
+    [],
+  );
   assert.deepEqual(parseBingRss("<".repeat(2 * 1024 * 1024), 5), []);
 });
 
@@ -195,37 +235,61 @@ test("bingSearch returns parsed items capped at maxResults", async () => {
   ]);
 
   assert.deepEqual(
-    (await bingSearch("q", 2, { fetchImpl: stub.fetchImpl })).map((entry) => entry.title),
+    (await bingSearch("q", 2, { fetchImpl: stub.fetchImpl })).map(
+      (entry) => entry.title,
+    ),
     ["Node.js", "TypeScript"],
   );
   assert.deepEqual(
-    (await bingSearch("q", 10, { fetchImpl: stub.fetchImpl })).map((entry) => entry.title),
+    (await bingSearch("q", 10, { fetchImpl: stub.fetchImpl })).map(
+      (entry) => entry.title,
+    ),
     ["Node.js", "TypeScript", "Deno"],
   );
 });
 
 test("bingSearch resolves [] for a 200 with zero parseable items", async () => {
   const empty = makeStub([() => new Response(rss(), { status: 200 })]);
-  assert.deepEqual(await bingSearch("q", 5, { fetchImpl: empty.fetchImpl }), []);
+  assert.deepEqual(
+    await bingSearch("q", 5, { fetchImpl: empty.fetchImpl }),
+    [],
+  );
 
   const challenge = makeStub([
-    () => new Response("<html><body>verify you are human</body></html>", { status: 200 }),
+    () =>
+      new Response("<html><body>verify you are human</body></html>", {
+        status: 200,
+      }),
   ]);
-  assert.deepEqual(await bingSearch("q", 5, { fetchImpl: challenge.fetchImpl }), []);
+  assert.deepEqual(
+    await bingSearch("q", 5, { fetchImpl: challenge.fetchImpl }),
+    [],
+  );
 });
 
 test("bingSearch maps a non-2xx status to HTTP status", async () => {
-  const rateLimited = makeStub([() => new Response("slow down", { status: 429 })]);
-  await expectReason(bingSearch("q", 5, { fetchImpl: rateLimited.fetchImpl }), "HTTP 429");
+  const rateLimited = makeStub([
+    () => new Response("slow down", { status: 429 }),
+  ]);
+  await expectReason(
+    bingSearch("q", 5, { fetchImpl: rateLimited.fetchImpl }),
+    "HTTP 429",
+  );
 
   const unavailable = makeStub([() => new Response("down", { status: 503 })]);
-  await expectReason(bingSearch("q", 5, { fetchImpl: unavailable.fetchImpl }), "HTTP 503");
+  await expectReason(
+    bingSearch("q", 5, { fetchImpl: unavailable.fetchImpl }),
+    "HTTP 503",
+  );
 });
 
 test("bingSearch propagates the 2 MiB body cap", async () => {
   const body = "a".repeat(BING_MAX_BYTES + 1);
   const stub = makeStub([() => new Response(body, { status: 200 })]);
-  await expectReason(bingSearch("q", 5, { fetchImpl: stub.fetchImpl }), "response too large");
+  await expectReason(
+    bingSearch("q", 5, { fetchImpl: stub.fetchImpl }),
+    "response too large",
+  );
 });
 
 test("bingSearch never reports cancellation as a provider failure", async () => {
@@ -234,9 +298,15 @@ test("bingSearch never reports cancellation as a provider failure", async () => 
   controller.abort();
 
   await assert.rejects(
-    bingSearch("q", 5, { fetchImpl: stub.fetchImpl, signal: controller.signal }),
+    bingSearch("q", 5, {
+      fetchImpl: stub.fetchImpl,
+      signal: controller.signal,
+    }),
     (error: unknown) => {
-      assert.ok(error instanceof CancelledError, `expected CancelledError, got ${String(error)}`);
+      assert.ok(
+        error instanceof CancelledError,
+        `expected CancelledError, got ${String(error)}`,
+      );
       assert.equal(error.reason, "cancelled");
       return true;
     },

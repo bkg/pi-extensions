@@ -59,7 +59,9 @@ function parseBingItem(block: string): SearchItem | null {
   // then delete. Raw mode unwraps CDATA but leaves entities encoded.
   const raw = extractXmlTag(block, "description", 0, false);
   const snippet =
-    raw === null ? "" : collapseWhitespace(decodeXmlEntities(stripTags(raw.value)));
+    raw === null
+      ? ""
+      : collapseWhitespace(decodeXmlEntities(stripTags(raw.value)));
 
   return { title, url, snippet };
 }

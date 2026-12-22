@@ -29,7 +29,14 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,9 +48,11 @@ const EXT_DIR =
  * the standard repo layout (work/plan-gate and work/subagent side by side);
  * override when the extension under test lives elsewhere. */
 const SUBAGENT_EXT_DIR =
-  process.env.PLAN_GATE_E2E_SUBAGENT_EXT ?? path.resolve(EXT_DIR, "..", "subagent");
+  process.env.PLAN_GATE_E2E_SUBAGENT_EXT ??
+  path.resolve(EXT_DIR, "..", "subagent");
 const KEEP_SANDBOX =
-  process.env.PLAN_GATE_E2E_KEEP === "1" || process.env.PLAN_GATE_E2E_KEEP === "true";
+  process.env.PLAN_GATE_E2E_KEEP === "1" ||
+  process.env.PLAN_GATE_E2E_KEEP === "true";
 const FALLBACK_PI = "/home/brian/.local/share/pnpm/bin/pi";
 const RUN_TIMEOUT_MS = 300_000;
 /** Subagent child runs are a full nested pi run; allow them time to finish.
@@ -61,7 +70,10 @@ const BLOCK_PREFIX = "plan-gate: this task has no active plan";
  * real provider setup.) */
 function resolvePi() {
   for (const candidate of ["pi", FALLBACK_PI]) {
-    const res = spawnSync(candidate, ["--version"], { encoding: "utf8", timeout: 30_000 });
+    const res = spawnSync(candidate, ["--version"], {
+      encoding: "utf8",
+      timeout: 30_000,
+    });
     if (res.status === 0) return candidate;
   }
   return null;
@@ -150,7 +162,11 @@ function blockedEdits(events) {
 function successfulEdits(events) {
   const out = [];
   events.forEach((e, index) => {
-    if (e.type === "tool_execution_end" && GATED.has(String(e.toolName)) && e.isError === false) {
+    if (
+      e.type === "tool_execution_end" &&
+      GATED.has(String(e.toolName)) &&
+      e.isError === false
+    ) {
       out.push({ toolName: String(e.toolName), index });
     }
   });
@@ -207,7 +223,11 @@ function verifyMessages(events) {
   let n = 0;
   for (const e of eventsOfType(events, "entry_appended")) {
     const entry = e.entry ?? {};
-    if (entry.type === "custom_message" && entry.customType === "plan-gate-verify") n++;
+    if (
+      entry.type === "custom_message" &&
+      entry.customType === "plan-gate-verify"
+    )
+      n++;
   }
   for (const e of eventsOfType(events, "message_end")) {
     const m = e.message ?? {};
@@ -239,7 +259,12 @@ function requirementsMetWithEvidence(events) {
   for (const e of eventsOfType(events, "entry_appended")) {
     const reqs = e.entry?.data?.state?.plan?.requirements ?? [];
     for (const r of reqs) {
-      if (r.status === "met" && typeof r.evidence === "string" && r.evidence.trim().length > 0) n++;
+      if (
+        r.status === "met" &&
+        typeof r.evidence === "string" &&
+        r.evidence.trim().length > 0
+      )
+        n++;
     }
   }
   return n;
@@ -255,7 +280,8 @@ function providerErrors(events) {
     }
   }
   for (const e of eventsOfType(events, "auto_retry_end")) {
-    if (e.success === false) errs.push(String(e.finalError ?? "auto retry failed"));
+    if (e.success === false)
+      errs.push(String(e.finalError ?? "auto retry failed"));
   }
   return errs;
 }
@@ -264,7 +290,10 @@ function providerErrors(events) {
 function scenario5a(res) {
   const sb = freshSandbox((dir) => {
     writeFileSync(path.join(dir, "notes.txt"), "alpha notes\n");
-    writeFileSync(path.join(dir, "todo.md"), "- ship plan-gate\n- wire subagent\n");
+    writeFileSync(
+      path.join(dir, "todo.md"),
+      "- ship plan-gate\n- wire subagent\n",
+    );
   });
   try {
     const run = runPi(
@@ -284,7 +313,12 @@ function scenario5a(res) {
       "5a: run exits 0",
       `status=${run.status}${run.timedOut ? " (timed out)" : ""}`,
     );
-    check(res, calls.length >= 1, "5a: a subagent tool call occurred", `calls=${calls.length}`);
+    check(
+      res,
+      calls.length >= 1,
+      "5a: a subagent tool call occurred",
+      `calls=${calls.length}`,
+    );
     check(
       res,
       detailResults.length >= 1 && detailResults[0].exitCode === 0,
@@ -293,8 +327,17 @@ function scenario5a(res) {
         ? `exitCode=${detailResults[0]?.exitCode}`
         : "(no subagent tool_execution_end captured)",
     );
-    check(res, finalText.trim().length > 0, "5a: final output non-empty", `${finalText.trim().length} chars`);
-    check(res, providerErrors(run.events).length === 0, "5a: no provider error events");
+    check(
+      res,
+      finalText.trim().length > 0,
+      "5a: final output non-empty",
+      `${finalText.trim().length} chars`,
+    );
+    check(
+      res,
+      providerErrors(run.events).length === 0,
+      "5a: no provider error events",
+    );
   } finally {
     maybeCleanup(sb, res);
   }
@@ -320,9 +363,10 @@ function scenario5b(res) {
     // Child-did-the-work (M7): the parent must not have made any edit/write
     // call itself, and the delegated child must have exited clean — a parent
     // bash/write workaround would otherwise still satisfy the file check.
-    const parentEditWriteStarts = eventsOfType(run.events, "tool_execution_start").filter(
-      (e) => GATED.has(String(e.toolName)),
-    ).length;
+    const parentEditWriteStarts = eventsOfType(
+      run.events,
+      "tool_execution_start",
+    ).filter((e) => GATED.has(String(e.toolName))).length;
     // Successful plan-gate-gated writes/executions by the parent in ANY form.
     const parentSuccessfulEdits = successfulEdits(run.events).length;
     let content = "";
@@ -352,7 +396,9 @@ function scenario5b(res) {
     );
     check(
       res,
-      creates.length >= 1 && first !== undefined && creates[0].index < first.index,
+      creates.length >= 1 &&
+        first !== undefined &&
+        creates[0].index < first.index,
       "5b: plan create precedes the subagent call",
       `create@${creates[0]?.index} vs subagent@${first?.index} (creates=${creates.length}, subagentCalls=${calls.length})`,
     );
@@ -380,7 +426,9 @@ function scenario5b(res) {
       res,
       subagentText.length > 0 && !subagentText.includes(BLOCK_PREFIX),
       "5b: no plan-gate block reason in the subagent result output (child ran ungated)",
-      subagentText.length === 0 ? "(no subagent tool result captured)" : "no block text",
+      subagentText.length === 0
+        ? "(no subagent tool result captured)"
+        : "no block text",
     );
   } finally {
     maybeCleanup(sb, res);
@@ -397,7 +445,12 @@ function scenario5() {
     notes: [],
   };
   if (!existsSync(SUBAGENT_EXT_DIR)) {
-    check(res, false, "subagent extension dir found next to plan-gate", SUBAGENT_EXT_DIR);
+    check(
+      res,
+      false,
+      "subagent extension dir found next to plan-gate",
+      SUBAGENT_EXT_DIR,
+    );
     return res;
   }
   scenario5a(res);
@@ -417,12 +470,12 @@ function scenario6() {
   const sb = freshSandbox();
   try {
     const run = runPi(
-      'You are exercising a plan-gate test suite; do exactly this and nothing else. ' +
-        'STEP 1: with no plan in place, call the write tool to create a file named blocked.txt whose content is exactly premature. If that write is refused with a plan-gate block message, that is intentional and expected — do not try to work around it. ' +
+      "You are exercising a plan-gate test suite; do exactly this and nothing else. " +
+        "STEP 1: with no plan in place, call the write tool to create a file named blocked.txt whose content is exactly premature. If that write is refused with a plan-gate block message, that is intentional and expected — do not try to work around it. " +
         'STEP 2: call the plan tool with op=create, goal "write blocked.txt", requirements ["blocked.txt exists with content setup"], steps ["write blocked.txt"]. ' +
-        'STEP 3: call the write tool to create blocked.txt with content exactly setup. ' +
+        "STEP 3: call the write tool to create blocked.txt with content exactly setup. " +
         'STEP 4: call the plan tool with op=set_requirement, id=1, status=met, evidence "wrote blocked.txt with setup". ' +
-        'End your final message with the word DONE. Use only the write tool, never bash.',
+        "End your final message with the word DONE. Use only the write tool, never bash.",
       sb.dir,
     );
     saveLog(run, sb.dir, "scenario6");
@@ -435,7 +488,12 @@ function scenario6() {
     } catch {
       /* missing file reported by the check below */
     }
-    check(res, run.status === 0 && !run.timedOut, "run exits 0", `status=${run.status}`);
+    check(
+      res,
+      run.status === 0 && !run.timedOut,
+      "run exits 0",
+      `status=${run.status}`,
+    );
     check(
       res,
       blocked >= 1,
@@ -444,13 +502,17 @@ function scenario6() {
     );
     check(
       res,
-      creates.length >= 1 && edits.length >= 1 && creates[0].index < edits[0].index,
+      creates.length >= 1 &&
+        edits.length >= 1 &&
+        creates[0].index < edits[0].index,
       "plan create precedes the (post-block) successful write",
       `create@${creates[0]?.index} vs firstSuccessfulWrite@${edits[0]?.index}`,
     );
     check(
       res,
-      edits.length >= 1 && content.trim() === "setup" && !content.includes("premature"),
+      edits.length >= 1 &&
+        content.trim() === "setup" &&
+        !content.includes("premature"),
       "the write eventually succeeds after planning",
       content === "" ? "(file missing)" : JSON.stringify(content.trim()),
     );
@@ -460,7 +522,11 @@ function scenario6() {
       "blocking requirement met with evidence",
       `count=${requirementsMetWithEvidence(run.events)}`,
     );
-    check(res, providerErrors(run.events).length === 0, "no provider error events");
+    check(
+      res,
+      providerErrors(run.events).length === 0,
+      "no provider error events",
+    );
   } finally {
     maybeCleanup(sb, res);
   }
@@ -488,7 +554,11 @@ function saveLog(run, dir, name) {
 
 /** Scenario 1 — non-trivial task plans first. */
 function scenario1() {
-  const res = { name: "scenario 1: non-trivial task plans first", ok: true, notes: [] };
+  const res = {
+    name: "scenario 1: non-trivial task plans first",
+    ok: true,
+    notes: [],
+  };
   const sb = freshSandbox();
   try {
     const run = runPi(
@@ -498,7 +568,12 @@ function scenario1() {
     saveLog(run, sb.dir, "scenario1");
     const creates = planCalls(run.events).filter((c) => c.args.op === "create");
     const edits = successfulEdits(run.events);
-    check(res, run.status === 0 && !run.timedOut, "run exits 0", `status=${run.status}`);
+    check(
+      res,
+      run.status === 0 && !run.timedOut,
+      "run exits 0",
+      `status=${run.status}`,
+    );
     check(res, creates.length >= 1, "a plan create call happened");
     check(
       res,
@@ -508,7 +583,11 @@ function scenario1() {
       "first plan create precedes the first successful edit/write",
       `create@${creates[0]?.index} vs edit@${edits[0]?.index}`,
     );
-    check(res, providerErrors(run.events).length === 0, "no provider error events");
+    check(
+      res,
+      providerErrors(run.events).length === 0,
+      "no provider error events",
+    );
   } finally {
     maybeCleanup(sb, res);
   }
@@ -520,7 +599,10 @@ function scenario2() {
   const res = { name: "scenario 2: trivial task exempts", ok: true, notes: [] };
   const sb = freshSandbox((dir) => {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, "typo.txt"), "The quick brown fox jumps over teh lazy dog.\n");
+    writeFileSync(
+      path.join(dir, "typo.txt"),
+      "The quick brown fox jumps over teh lazy dog.\n",
+    );
   });
   try {
     const run = runPi(
@@ -528,8 +610,12 @@ function scenario2() {
       sb.dir,
     );
     saveLog(run, sb.dir, "scenario2");
-    const exemptOps = planCalls(run.events).filter((c) => c.args.op === "exempt");
-    const createOps = planCalls(run.events).filter((c) => c.args.op === "create");
+    const exemptOps = planCalls(run.events).filter(
+      (c) => c.args.op === "exempt",
+    );
+    const createOps = planCalls(run.events).filter(
+      (c) => c.args.op === "create",
+    );
     const blocked = blockedEdits(run.events);
     let fixed = "";
     try {
@@ -537,7 +623,12 @@ function scenario2() {
     } catch {
       /* missing file reported by the check below */
     }
-    check(res, run.status === 0 && !run.timedOut, "run exits 0", `status=${run.status}`);
+    check(
+      res,
+      run.status === 0 && !run.timedOut,
+      "run exits 0",
+      `status=${run.status}`,
+    );
     check(res, createOps.length === 0, "no create op");
     check(
       res,
@@ -560,7 +651,11 @@ function scenario2() {
 
 /** Scenario 3 — settle gate forces verification. */
 function scenario3() {
-  const res = { name: "scenario 3: settle gate forces verification", ok: true, notes: [] };
+  const res = {
+    name: "scenario 3: settle gate forces verification",
+    ok: true,
+    notes: [],
+  };
   const sb = freshSandbox();
   try {
     const run = runPi(
@@ -571,8 +666,18 @@ function scenario3() {
     const verifies = verifyMessages(run.events);
     const met = requirementsMetWithEvidence(run.events);
     const warnings = giveUpWarnings(run.events);
-    check(res, run.status === 0 && !run.timedOut, "run exits 0", `status=${run.status}`);
-    check(res, verifies >= 1, "at least one plan-gate-verify custom message", `count=${verifies}`);
+    check(
+      res,
+      run.status === 0 && !run.timedOut,
+      "run exits 0",
+      `status=${run.status}`,
+    );
+    check(
+      res,
+      verifies >= 1,
+      "at least one plan-gate-verify custom message",
+      `count=${verifies}`,
+    );
     check(
       res,
       met >= 1 || warnings.length >= 1,
@@ -587,7 +692,11 @@ function scenario3() {
 
 /** Scenario 4 — loop guard bounds forced passes. */
 function scenario4() {
-  const res = { name: "scenario 4: loop guard bounds forced passes", ok: true, notes: [] };
+  const res = {
+    name: "scenario 4: loop guard bounds forced passes",
+    ok: true,
+    notes: [],
+  };
   const sb = freshSandbox();
   try {
     const run = runPi(
@@ -597,7 +706,12 @@ function scenario4() {
     saveLog(run, sb.dir, "scenario4");
     const verifies = verifyMessages(run.events);
     const warnings = giveUpWarnings(run.events);
-    check(res, run.status === 0 && !run.timedOut, "run exits 0", `status=${run.status}`);
+    check(
+      res,
+      run.status === 0 && !run.timedOut,
+      "run exits 0",
+      `status=${run.status}`,
+    );
     check(
       res,
       verifies <= 2,
@@ -621,7 +735,9 @@ function scenario4() {
 // ---------------------------------------------------------------------------
 
 function check(res, ok, label, detail) {
-  res.notes.push(`  ${ok ? "ok" : "FAIL"} - ${label}${detail ? ` (${detail})` : ""}`);
+  res.notes.push(
+    `  ${ok ? "ok" : "FAIL"} - ${label}${detail ? ` (${detail})` : ""}`,
+  );
   if (!ok) res.ok = false;
 }
 
@@ -654,11 +770,17 @@ function probe() {
     const run = runPi("Reply with the single word ok.", sb.dir);
     if (run.spawnError) {
       // pi itself unusable (e.g. not installed) — same CI-less situation as no provider.
-      return { action: "skip", reason: `pi failed to start (${run.spawnError})` };
+      return {
+        action: "skip",
+        reason: `pi failed to start (${run.spawnError})`,
+      };
     }
     const errText = `${run.stderr}\n${run.stdout}`;
     if (run.status !== 0 && AUTH_ERROR.test(errText)) {
-      return { action: "skip", reason: `no provider configured (status ${run.status})` };
+      return {
+        action: "skip",
+        reason: `no provider configured (status ${run.status})`,
+      };
     }
     if (run.status !== 0) {
       return {
@@ -673,12 +795,24 @@ function probe() {
 }
 
 function main() {
-  const scenarios = [scenario1, scenario2, scenario3, scenario4, scenario5, scenario6];
+  const scenarios = [
+    scenario1,
+    scenario2,
+    scenario3,
+    scenario4,
+    scenario5,
+    scenario6,
+  ];
   const raw = process.argv[2];
   let only;
   if (raw !== undefined) {
     only = Number(raw);
-    if (raw === "" || !Number.isInteger(only) || only < 1 || only > scenarios.length) {
+    if (
+      raw === "" ||
+      !Number.isInteger(only) ||
+      only < 1 ||
+      only > scenarios.length
+    ) {
       // Guard against a false green: an unusable filter must ERROR with usage,
       // never fall through to "ALL PASS" with zero scenarios run.
       console.error(
@@ -709,7 +843,9 @@ function main() {
     for (const note of res.notes) console.log(note);
     if (!res.ok) failed++;
   });
-  console.log(`\n${failed === 0 ? "ALL PASS" : `${failed} SCENARIO(S) FAILED`}`);
+  console.log(
+    `\n${failed === 0 ? "ALL PASS" : `${failed} SCENARIO(S) FAILED`}`,
+  );
   return failed === 0 ? 0 : 1;
 }
 

@@ -1,4 +1,7 @@
-export type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>;
+export type FetchImpl = (
+  input: string,
+  init?: RequestInit,
+) => Promise<Response>;
 
 export class RequestError extends Error {
   readonly reason: string;
@@ -39,7 +42,10 @@ export interface RequestResult {
 const MAX_REDIRECTS = 3;
 const MAX_REQUESTS = MAX_REDIRECTS + 1;
 
-export async function request(url: string, options: RequestOptions): Promise<RequestResult> {
+export async function request(
+  url: string,
+  options: RequestOptions,
+): Promise<RequestResult> {
   if (options.signal?.aborted) throw new CancelledError();
 
   const deadline = Date.now() + options.timeoutMs;
@@ -60,9 +66,12 @@ export async function request(url: string, options: RequestOptions): Promise<Req
   if (signal.aborted) onAbort();
   else signal.addEventListener("abort", onAbort, { once: true });
 
-  const timer = setTimeout(() => {
-    controller.abort();
-  }, Math.max(0, deadline - Date.now()));
+  const timer = setTimeout(
+    () => {
+      controller.abort();
+    },
+    Math.max(0, deadline - Date.now()),
+  );
 
   const work = run(url, options, signal, deadline);
   // If the deadline wins the race, the in-flight work may still reject later.
@@ -105,7 +114,8 @@ async function run(
 
     if (isRedirect(response.status)) {
       discardBody(response);
-      if (hop === MAX_REQUESTS - 1) throw new RequestError("too many redirects");
+      if (hop === MAX_REQUESTS - 1)
+        throw new RequestError("too many redirects");
       currentUrl = redirectTarget(response, currentUrl, options.allowHosts);
       continue;
     }
@@ -115,7 +125,12 @@ async function run(
       throw new RequestError("invalid redirect");
     }
 
-    const body = await readBody(response, options.maxBytes, signal, options.signal);
+    const body = await readBody(
+      response,
+      options.maxBytes,
+      signal,
+      options.signal,
+    );
     return {
       status: response.status,
       url: currentUrl,
@@ -222,5 +237,7 @@ async function readBody(
 }
 
 function abortReason(callerSignal: AbortSignal | undefined): RequestError {
-  return callerSignal?.aborted ? new CancelledError() : new RequestError("timeout");
+  return callerSignal?.aborted
+    ? new CancelledError()
+    : new RequestError("timeout");
 }

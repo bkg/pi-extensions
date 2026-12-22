@@ -1,5 +1,8 @@
 import { Type } from "@earendil-works/pi-ai";
-import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 import { runFetch, type FetchData } from "./fetch.ts";
 import { runSearch, type SearchData } from "./search.ts";
 
@@ -60,12 +63,17 @@ export const webSearchTool: ToolDefinition<typeof SearchParams, SearchData> = {
   annotations: { readOnlyHint: true, openWorldHint: true },
 
   async execute(_toolCallId, params, signal, _onUpdate, _ctx) {
-    const { text, data } = await runSearch(params.query, params.max_results, { signal });
+    const { text, data } = await runSearch(params.query, params.max_results, {
+      signal,
+    });
     return {
       content: [{ type: "text", text }],
       // A plain-object copy keeps structuredContent assignable to JsonValue;
       // the interfaces stay the source of truth for both fields.
-      structuredContent: { ...data, results: data.results.map((item) => ({ ...item })) },
+      structuredContent: {
+        ...data,
+        results: data.results.map((item) => ({ ...item })),
+      },
       details: data,
     };
   },
@@ -85,7 +93,9 @@ export const webFetchTool: ToolDefinition<typeof FetchParams, FetchData> = {
   annotations: { readOnlyHint: true, openWorldHint: true },
 
   async execute(_toolCallId, params, signal, _onUpdate, _ctx) {
-    const { text, data } = await runFetch(params.url, params.max_chars, { signal });
+    const { text, data } = await runFetch(params.url, params.max_chars, {
+      signal,
+    });
     return {
       content: [{ type: "text", text }],
       structuredContent: { ...data },

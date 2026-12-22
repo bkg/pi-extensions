@@ -1,7 +1,11 @@
 import { bingSearch } from "./bing.ts";
 import { exaSearch } from "./exa.ts";
 import { CancelledError, RequestError, type FetchImpl } from "./http.ts";
-import { collapseWhitespace, truncateCodePoints, type SearchItem } from "./parse.ts";
+import {
+  collapseWhitespace,
+  truncateCodePoints,
+  type SearchItem,
+} from "./parse.ts";
 import { wrapUntrusted } from "./untrusted.ts";
 
 export interface SearchData {
@@ -30,8 +34,7 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 type ProviderName = SearchData["provider"];
 
 type ProviderAttempt =
-  | { ok: true; items: SearchItem[] }
-  | { ok: false; reason: string };
+  { ok: true; items: SearchItem[] } | { ok: false; reason: string };
 
 // Throws naming the constraint, never the supplied value. runSearch wraps
 // these as "Web search failed: <message>".
@@ -92,7 +95,8 @@ export function formatSearchBody(
   // This is exact even when the header's result count changes digit width.
   while (
     included > 0 &&
-    formatHeader(query, provider, included).length + entriesChars > SEARCH_MAX_OUTPUT_CHARS
+    formatHeader(query, provider, included).length + entriesChars >
+      SEARCH_MAX_OUTPUT_CHARS
   ) {
     entriesChars -= (included === 1 ? 1 : 2) + entries[included - 1].length;
     included -= 1;
@@ -108,7 +112,11 @@ export function formatSearchBody(
   return body;
 }
 
-function formatHeader(query: string, provider: string, included: number): string {
+function formatHeader(
+  query: string,
+  provider: string,
+  included: number,
+): string {
   return `Web search results for "${query}" (provider: ${provider}, ${included} results):`;
 }
 

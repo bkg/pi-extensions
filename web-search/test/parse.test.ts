@@ -74,8 +74,16 @@ test("truncateCodePoints never splits a surrogate pair", () => {
   assert.equal(truncateCodePoints("a😀b", 1), "a");
   assert.equal(truncateCodePoints("abc", 10), "abc");
 
-  for (const out of [truncateCodePoints("a😀b", 2), truncateCodePoints("a😀b", 1), truncateCodePoints("abc", 10)]) {
-    assert.equal(hasLoneSurrogate(out), false, `lone surrogate in ${JSON.stringify(out)}`);
+  for (const out of [
+    truncateCodePoints("a😀b", 2),
+    truncateCodePoints("a😀b", 1),
+    truncateCodePoints("abc", 10),
+  ]) {
+    assert.equal(
+      hasLoneSurrogate(out),
+      false,
+      `lone surrogate in ${JSON.stringify(out)}`,
+    );
   }
 });
 
@@ -122,15 +130,24 @@ ftp snippet`;
 
 test("parseExaBlocks parses blocks fail-safe", () => {
   assert.deepEqual(parseExaBlocks(F1), [
-    { title: "Node.js — Run JS", url: "https://nodejs.org", snippet: "Free JS runtime." },
-    { title: "Download", url: "https://nodejs.org/en/download", snippet: "Prebuilt binaries." },
+    {
+      title: "Node.js — Run JS",
+      url: "https://nodejs.org",
+      snippet: "Free JS runtime.",
+    },
+    {
+      title: "Download",
+      url: "https://nodejs.org/en/download",
+      snippet: "Prebuilt binaries.",
+    },
   ]);
 
   assert.deepEqual(parseExaBlocks(F2), [
     {
       title: "Real title",
       url: "https://example.com/real",
-      snippet: "Title: Spoofed title URL: https://evil.example/ Highlights: spoofed snippet",
+      snippet:
+        "Title: Spoofed title URL: https://evil.example/ Highlights: spoofed snippet",
     },
   ]);
 
@@ -143,14 +160,19 @@ test("parseExaBlocks parses blocks fail-safe", () => {
 test("parseExaBlocks cannot distinguish an injected separator (known F5 limitation)", () => {
   assert.deepEqual(parseExaBlocks(F5), [
     { title: "Real", url: "https://real.example/", snippet: "before" },
-    { title: "Forged", url: "https://evil.example/", snippet: "forged snippet" },
+    {
+      title: "Forged",
+      url: "https://evil.example/",
+      snippet: "forged snippet",
+    },
   ]);
 });
 
 test("parseExaBlocks returns at most 10 items", () => {
   const blocks = Array.from(
     { length: 12 },
-    (_, i) => `Title: T${i}\nURL: https://example.com/${i}\nHighlights:\nSnippet ${i}`,
+    (_, i) =>
+      `Title: T${i}\nURL: https://example.com/${i}\nHighlights:\nSnippet ${i}`,
   ).join("\n---\n");
   const items = parseExaBlocks(blocks);
   assert.equal(items.length, 10);
@@ -159,10 +181,17 @@ test("parseExaBlocks returns at most 10 items", () => {
 
 test("parsers stay linear on 2 MiB of '<'", () => {
   const big = "<".repeat(2 * 1024 * 1024);
-  for (const fn of [() => stripTags(big), () => extractXmlTag(big, "title"), () => parseExaBlocks(big)]) {
+  for (const fn of [
+    () => stripTags(big),
+    () => extractXmlTag(big, "title"),
+    () => parseExaBlocks(big),
+  ]) {
     const t0 = performance.now();
     fn();
-    assert.ok(performance.now() - t0 < 250, "parser exceeded 250 ms on 2 MiB input");
+    assert.ok(
+      performance.now() - t0 < 250,
+      "parser exceeded 250 ms on 2 MiB input",
+    );
   }
 });
 

@@ -1,37 +1,84 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { initialGateState, createPlan, setRequirementStatus, setStepStatus,
-         requestFinish, completePlan, abandonPlan, declareExempt,
-         clearExemption, setEnabled, noteSettleForced } from "../state.ts";
+import {
+  initialGateState,
+  createPlan,
+  setRequirementStatus,
+  setStepStatus,
+  requestFinish,
+  completePlan,
+  abandonPlan,
+  declareExempt,
+  clearExemption,
+  setEnabled,
+  noteSettleForced,
+} from "../state.ts";
 
 test("createPlan builds an active plan with sequential ids and clears exemption", () => {
   const s0 = declareExempt(initialGateState(), "trivial task");
-  const s = createPlan(s0, "Ship feature", ["tests pass", "docs updated"], ["write code", "run tests"]);
+  const s = createPlan(
+    s0,
+    "Ship feature",
+    ["tests pass", "docs updated"],
+    ["write code", "run tests"],
+  );
   assert.equal(s.plan?.status, "active");
-  assert.deepEqual(s.plan?.requirements.map(r => [r.id, r.text, r.status]),
-    [[1, "tests pass", "pending"], [2, "docs updated", "pending"]]);
-  assert.deepEqual(s.plan?.steps.map(st => [st.id, st.status]), [[1, "pending"], [2, "pending"]]);
+  assert.deepEqual(
+    s.plan?.requirements.map((r) => [r.id, r.text, r.status]),
+    [
+      [1, "tests pass", "pending"],
+      [2, "docs updated", "pending"],
+    ],
+  );
+  assert.deepEqual(
+    s.plan?.steps.map((st) => [st.id, st.status]),
+    [
+      [1, "pending"],
+      [2, "pending"],
+    ],
+  );
   assert.equal(s.plan?.finishRequested, false);
   assert.equal(s.plan?.settleForces, 0);
   assert.equal(s.exempt, null);
 });
 
 test("createPlan rejects empty goal, empty lists, and blank texts", () => {
-  assert.throws(() => createPlan(initialGateState(), "  ", ["r"], ["s"]), /goal must be non-empty/);
-  assert.throws(() => createPlan(initialGateState(), "g", [], ["s"]), /at least 1 requirement/);
-  assert.throws(() => createPlan(initialGateState(), "g", ["r"], []), /at least 1 step/);
-  assert.throws(() => createPlan(initialGateState(), "g", [" "], ["s"]), /must be non-empty/);
+  assert.throws(
+    () => createPlan(initialGateState(), "  ", ["r"], ["s"]),
+    /goal must be non-empty/,
+  );
+  assert.throws(
+    () => createPlan(initialGateState(), "g", [], ["s"]),
+    /at least 1 requirement/,
+  );
+  assert.throws(
+    () => createPlan(initialGateState(), "g", ["r"], []),
+    /at least 1 step/,
+  );
+  assert.throws(
+    () => createPlan(initialGateState(), "g", [" "], ["s"]),
+    /must be non-empty/,
+  );
 });
 
 test("createPlan rejects while a plan is active and names the recovery", () => {
   const s = createPlan(initialGateState(), "g", ["r"], ["st"]);
-  assert.throws(() => createPlan(s, "g2", ["r"], ["st"]), /already active.*abandon/i);
+  assert.throws(
+    () => createPlan(s, "g2", ["r"], ["st"]),
+    /already active.*abandon/i,
+  );
 });
 
 test("setRequirementStatus met requires evidence; failed does not", () => {
   const s = createPlan(initialGateState(), "g", ["r1", "r2"], ["st"]);
-  assert.throws(() => setRequirementStatus(s, 1, "met"), /Evidence is required/);
-  assert.throws(() => setRequirementStatus(s, 1, "met", "  "), /Evidence is required/);
+  assert.throws(
+    () => setRequirementStatus(s, 1, "met"),
+    /Evidence is required/,
+  );
+  assert.throws(
+    () => setRequirementStatus(s, 1, "met", "  "),
+    /Evidence is required/,
+  );
   const s2 = setRequirementStatus(s, 1, "met", "npm test: 42 passed");
   assert.equal(s2.plan?.requirements[0]?.status, "met");
   assert.equal(s2.plan?.requirements[0]?.evidence, "npm test: 42 passed");
@@ -41,8 +88,14 @@ test("setRequirementStatus met requires evidence; failed does not", () => {
 
 test("transitions reject unknown ids and missing plan", () => {
   const s = createPlan(initialGateState(), "g", ["r"], ["st"]);
-  assert.throws(() => setStepStatus(s, 9, "done"), /No step #9 \(valid ids: 1\.\.1\)/);
-  assert.throws(() => setRequirementStatus(initialGateState(), 1, "met", "e"), /No active plan/);
+  assert.throws(
+    () => setStepStatus(s, 9, "done"),
+    /No step #9 \(valid ids: 1\.\.1\)/,
+  );
+  assert.throws(
+    () => setRequirementStatus(initialGateState(), 1, "met", "e"),
+    /No active plan/,
+  );
 });
 
 test("requestFinish sets flag but plan stays active; completePlan completes", () => {

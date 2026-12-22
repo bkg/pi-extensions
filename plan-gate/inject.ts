@@ -36,9 +36,12 @@ export function buildStatusMessage(s: GateState): InjectedMessage | null {
   const current =
     plan.steps.find((step) => step.status === "in_progress") ??
     plan.steps.find((step) => step.status === "pending");
-  const currentText = current === undefined ? "none" : `#${current.id} ${current.text}`;
+  const currentText =
+    current === undefined ? "none" : `#${current.id} ${current.text}`;
 
-  const pendingRequirements = plan.requirements.filter((req) => req.status === "pending");
+  const pendingRequirements = plan.requirements.filter(
+    (req) => req.status === "pending",
+  );
   const requirementLines =
     pendingRequirements.length === 0
       ? "- (none)"
@@ -78,7 +81,9 @@ export function buildStatusMessage(s: GateState): InjectedMessage | null {
  *
  * The `?.` guards make stray null elements inert (skip, don't throw).
  */
-export function prunePlanGateMessages<T extends { customType?: string }>(messages: T[]): T[] {
+export function prunePlanGateMessages<T extends { customType?: string }>(
+  messages: T[],
+): T[] {
   let lastGuidelineIndex = -1;
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i]?.customType === GUIDELINE_CUSTOM_TYPE) {
@@ -88,7 +93,10 @@ export function prunePlanGateMessages<T extends { customType?: string }>(message
   }
   return messages.filter((m, index) => {
     if (m?.customType === STATUS_CUSTOM_TYPE) return false; // re-injected fresh each request
-    if (m?.customType === GUIDELINE_CUSTOM_TYPE && index !== lastGuidelineIndex) {
+    if (
+      m?.customType === GUIDELINE_CUSTOM_TYPE &&
+      index !== lastGuidelineIndex
+    ) {
       return false; // guideline dedupe: only the latest copy stays
     }
     return true; // verify, status replies, and any other plan-gate messages are model-visible

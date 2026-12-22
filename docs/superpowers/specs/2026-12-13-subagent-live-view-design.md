@@ -152,28 +152,28 @@ interface ToolCallDraft {
 }
 
 interface LiveRun {
-  id: string;                 // `${toolCallId}:single`, `:chain:<n>`, `:parallel:<n>`
+  id: string; // `${toolCallId}:single`, `:chain:<n>`, `:parallel:<n>`
   toolCallId: string;
   agent: string;
   task: string;
-  step?: number;              // chain steps
+  step?: number; // chain steps
   status: ChildStatus;
   startedAt: number;
   lastEventAt: number;
   finishedAt?: number;
   eventCount: number;
-  currentTool?: CurrentTool;  // most recently started still-active tool
+  currentTool?: CurrentTool; // most recently started still-active tool
   activeTools: Map<string, CurrentTool>; // child tools can overlap
   draft: Map<number, { kind: "text" | "thinking"; text: string }>;
   toolDrafts: Map<number, ToolCallDraft>;
-  messages: Message[];        // RunActivity owns the live array
+  messages: Message[]; // RunActivity owns the live array
   usage: UsageStats;
   model?: string;
   stopReason?: string;
   errorMessage?: string;
-  stderrTail: string[];       // last 5 non-empty lines, each capped at 1 KB
+  stderrTail: string[]; // last 5 non-empty lines, each capped at 1 KB
   controller: AbortController;
-  abort(now?: number): void;  // pending runs finish immediately as aborted
+  abort(now?: number): void; // pending runs finish immediately as aborted
 }
 ```
 

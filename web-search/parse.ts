@@ -102,7 +102,12 @@ export function extractXmlTag(
 
     const afterName = open + openToken.length;
     const boundary = xml[afterName];
-    if (boundary !== undefined && boundary !== ">" && boundary !== "/" && !isXmlWhitespace(boundary)) {
+    if (
+      boundary !== undefined &&
+      boundary !== ">" &&
+      boundary !== "/" &&
+      !isXmlWhitespace(boundary)
+    ) {
       search = afterName;
       continue;
     }
@@ -118,7 +123,10 @@ export function extractXmlTag(
 
       const afterCloseName = close + closeName.length;
       const closeBoundary = xml[afterCloseName];
-      if (closeBoundary === ">" || (closeBoundary !== undefined && isXmlWhitespace(closeBoundary))) {
+      if (
+        closeBoundary === ">" ||
+        (closeBoundary !== undefined && isXmlWhitespace(closeBoundary))
+      ) {
         const closeEnd = xml.indexOf(">", afterCloseName);
         if (closeEnd === -1) return null;
         const raw = xml.slice(contentStart, close);
@@ -139,7 +147,14 @@ function unwrapAndDecode(raw: string, decode: boolean): string {
 }
 
 function isXmlWhitespace(ch: string): boolean {
-  return ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f" || ch === "\v";
+  return (
+    ch === " " ||
+    ch === "\t" ||
+    ch === "\n" ||
+    ch === "\r" ||
+    ch === "\f" ||
+    ch === "\v"
+  );
 }
 
 export function stripTags(html: string): string {
@@ -212,7 +227,11 @@ export function parseExaBlocks(text: string): SearchItem[] {
   return items;
 }
 
-function parseExaBlock(lines: string[], start: number, end: number): SearchItem | null {
+function parseExaBlock(
+  lines: string[],
+  start: number,
+  end: number,
+): SearchItem | null {
   let title = "";
   let url = "";
   let highlightsAt = -1;
@@ -230,8 +249,11 @@ function parseExaBlock(lines: string[], start: number, end: number): SearchItem 
     }
   }
 
-  if (highlightsAt === -1 || title === "" || url === "" || !isHttpUrl(url)) return null;
+  if (highlightsAt === -1 || title === "" || url === "" || !isHttpUrl(url))
+    return null;
 
-  const snippet = collapseWhitespace(lines.slice(highlightsAt + 1, end).join("\n"));
+  const snippet = collapseWhitespace(
+    lines.slice(highlightsAt + 1, end).join("\n"),
+  );
   return { title, url, snippet };
 }

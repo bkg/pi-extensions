@@ -15,7 +15,10 @@
  * and brick editing).
  */
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { shouldBlockEdit, settleDecision } from "./gates.ts";
 import {
@@ -24,7 +27,11 @@ import {
   buildStatusMessage,
   prunePlanGateMessages,
 } from "./inject.ts";
-import { rebuildFromEntries, isValidGateState, type RebuildEntry } from "./rebuild.ts";
+import {
+  rebuildFromEntries,
+  isValidGateState,
+  type RebuildEntry,
+} from "./rebuild.ts";
 import {
   clearExemption,
   completePlan,
@@ -33,7 +40,12 @@ import {
   setEnabled,
   type GateState,
 } from "./state.ts";
-import { PLAN_TOOL_DESCRIPTION, PlanParams, executePlanOp, type PlanParamsType } from "./tools.ts";
+import {
+  PLAN_TOOL_DESCRIPTION,
+  PlanParams,
+  executePlanOp,
+  type PlanParamsType,
+} from "./tools.ts";
 import { planSummaryText, statusText } from "./widget.ts";
 
 /** `details` payload attached to every plan tool result (also read by rebuild.ts). */
@@ -55,7 +67,9 @@ function describeState(raw: unknown): string {
       const done = raw.plan.steps.filter(
         (st) => st.status === "done" || st.status === "skipped",
       ).length;
-      const met = raw.plan.requirements.filter((r) => r.status === "met").length;
+      const met = raw.plan.requirements.filter(
+        (r) => r.status === "met",
+      ).length;
       return `plan active: steps ${done}/${raw.plan.steps.length} · reqs ${met}/${raw.plan.requirements.length}`;
     }
     return "no active plan";
@@ -104,10 +118,17 @@ export default function planGate(pi: ExtensionAPI): void {
       state = next;
       persist();
       updateUi(ctx); // refresh the footer right after the plan state changes
-      return { content: [{ type: "text", text: summary }], details: { op: params.op, state } };
+      return {
+        content: [{ type: "text", text: summary }],
+        details: { op: params.op, state },
+      };
     },
     renderCall(args, theme, _context) {
-      return new Text(theme.fg("toolTitle", theme.bold("plan ")) + theme.fg("muted", args.op), 0, 0);
+      return new Text(
+        theme.fg("toolTitle", theme.bold("plan ")) + theme.fg("muted", args.op),
+        0,
+        0,
+      );
     },
     renderResult(result, { expanded }, theme, _context) {
       const details = result.details as PlanDetails | undefined;
@@ -138,7 +159,9 @@ export default function planGate(pi: ExtensionAPI): void {
               (req.evidence ? ` ${theme.fg("dim", `— ${req.evidence}`)}` : ""),
           );
         } else {
-          lines.push(`${theme.fg("dim", "○")} ${theme.fg("muted", `#${req.id}`)} ${req.text}`);
+          lines.push(
+            `${theme.fg("dim", "○")} ${theme.fg("muted", `#${req.id}`)} ${req.text}`,
+          );
         }
       }
       const display = expanded ? lines : lines.slice(0, 5);
@@ -154,7 +177,11 @@ export default function planGate(pi: ExtensionAPI): void {
 
   pi.on("tool_call", async (event, ctx) => {
     try {
-      const d = shouldBlockEdit(state, event.toolName, !!event.parentToolCallId);
+      const d = shouldBlockEdit(
+        state,
+        event.toolName,
+        !!event.parentToolCallId,
+      );
       if (d.block) return { block: true, reason: d.reason };
     } catch (err) {
       return fail(err, ctx);
@@ -183,7 +210,9 @@ export default function planGate(pi: ExtensionAPI): void {
   pi.on("context", async (event, ctx) => {
     try {
       const msgs = prunePlanGateMessages(
-        event.messages as ((typeof event.messages)[number] & { customType?: string })[],
+        event.messages as ((typeof event.messages)[number] & {
+          customType?: string;
+        })[],
       );
       const status = buildStatusMessage(state);
       if (!status) return { messages: msgs };
@@ -206,7 +235,11 @@ export default function planGate(pi: ExtensionAPI): void {
     try {
       const m = event.message as { role?: string; customType?: string };
       if (m.role !== "user") return;
-      if (typeof m.customType === "string" && m.customType.startsWith("plan-gate")) return;
+      if (
+        typeof m.customType === "string" &&
+        m.customType.startsWith("plan-gate")
+      )
+        return;
       if (state.exempt) {
         state = clearExemption(state);
         persist();
@@ -222,7 +255,9 @@ export default function planGate(pi: ExtensionAPI): void {
   pi.on("session_start", async (_event, ctx) => {
     try {
       state = applyKillSwitch(
-        rebuildFromEntries(ctx.sessionManager.getBranch() as unknown as RebuildEntry[]),
+        rebuildFromEntries(
+          ctx.sessionManager.getBranch() as unknown as RebuildEntry[],
+        ),
       );
       updateUi(ctx);
     } catch (err) {
@@ -233,7 +268,9 @@ export default function planGate(pi: ExtensionAPI): void {
   pi.on("session_tree", async (_event, ctx) => {
     try {
       state = applyKillSwitch(
-        rebuildFromEntries(ctx.sessionManager.getBranch() as unknown as RebuildEntry[]),
+        rebuildFromEntries(
+          ctx.sessionManager.getBranch() as unknown as RebuildEntry[],
+        ),
       );
       updateUi(ctx);
     } catch (err) {
@@ -287,7 +324,14 @@ export default function planGate(pi: ExtensionAPI): void {
       // warning and record it as a non-state "plan-gate" entry.
       if (ctx.hasUI) ctx.ui.notify(d.warning, "warning");
       return {
-        entries: [...event.entries, { type: "custom", customType: "plan-gate", data: { warning: d.warning } }],
+        entries: [
+          ...event.entries,
+          {
+            type: "custom",
+            customType: "plan-gate",
+            data: { warning: d.warning },
+          },
+        ],
       };
     } catch (err) {
       return fail(err, ctx);
@@ -307,7 +351,11 @@ export default function planGate(pi: ExtensionAPI): void {
             ctx.ui.notify(text, type);
           } else {
             pi.sendMessage(
-              { customType: "plan-gate-status-reply", content: text, display: true },
+              {
+                customType: "plan-gate-status-reply",
+                content: text,
+                display: true,
+              },
               { triggerTurn: false },
             );
           }
@@ -337,18 +385,30 @@ export default function planGate(pi: ExtensionAPI): void {
     // Only this extension writes "plan-gate" entries ({ state } on persist,
     // { warning } on defer); entry.data is `unknown`, narrowed here.
     const data = (
-      typeof entry.data === "object" && entry.data !== null ? entry.data : undefined
+      typeof entry.data === "object" && entry.data !== null
+        ? entry.data
+        : undefined
     ) as { warning?: unknown; state?: unknown } | undefined;
     if (typeof data?.warning === "string" && data.warning.length > 0) {
-      return new Text(theme.fg("warning", `⚠ plan-gate: ${firstLine(data.warning)}`), 0, 0);
+      return new Text(
+        theme.fg("warning", `⚠ plan-gate: ${firstLine(data.warning)}`),
+        0,
+        0,
+      );
     }
     if (data !== undefined && "state" in data) {
-      return new Text(theme.fg("muted", `plan-gate: ${describeState(data.state)}`), 0, 0);
+      return new Text(
+        theme.fg("muted", `plan-gate: ${describeState(data.state)}`),
+        0,
+        0,
+      );
     }
     return undefined;
   });
 
-  pi.registerMessageRenderer("plan-gate-verify", (message, _options, theme) =>
-    new Text(theme.fg("warning", String(message.content)), 0, 0),
+  pi.registerMessageRenderer(
+    "plan-gate-verify",
+    (message, _options, theme) =>
+      new Text(theme.fg("warning", String(message.content)), 0, 0),
   );
 }

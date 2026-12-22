@@ -73,19 +73,19 @@ self-marks (no enforcement). Ours uses a structured tool and code-level gates.
 All verified against pi 1.0.0 docs (`docs/extensions.md`) and the shipped
 `plan-mode` example:
 
-| Need | API |
-|---|---|
-| Structured plan artifact | `pi.registerTool()` (TypeBox schema); result `details` follow the session branch |
-| Edit gate | `pi.on("tool_call")` returning `{ block: true, reason }` — reason is fed back to the model |
-| Planning guideline injection | `pi.on("before_agent_start")` — modify prompt sections/guidelines via `systemPromptOptions` |
-| Per-turn status re-injection | `pi.on("context")` — transform conversation messages per request |
-| Verification pass | `pi.on("agent_before_settle")` — chain a `custom_message` entry and return `{ continue: true }` for one more model request |
-| Durable state (resume/compaction) | `pi.appendEntry("plan-gate", data)` — durable, excluded from context |
-| State rebuild | `ctx.sessionManager.getBranch()` during `session_start` |
-| Widget/notify | `ctx.ui`, guarded by `ctx.mode === "tui"` |
-| User command | `pi.registerCommand("plan-gate", ...)` |
-| Subagent delegation | Child pi subprocesses: `spawn("pi", ["--mode", "json", "-p", "--no-session", ...])` with per-agent `--model` / `--thinking` / `--tools` / `--append-system-prompt`; child JSONL stdout parsed per line (pattern: shipped `subagent/` example) |
-| E2E harness | `pi --mode json "prompt" --extension <path>` — JSONL events on stdout |
+| Need                              | API                                                                                                                                                                                                                                           |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Structured plan artifact          | `pi.registerTool()` (TypeBox schema); result `details` follow the session branch                                                                                                                                                              |
+| Edit gate                         | `pi.on("tool_call")` returning `{ block: true, reason }` — reason is fed back to the model                                                                                                                                                    |
+| Planning guideline injection      | `pi.on("before_agent_start")` — modify prompt sections/guidelines via `systemPromptOptions`                                                                                                                                                   |
+| Per-turn status re-injection      | `pi.on("context")` — transform conversation messages per request                                                                                                                                                                              |
+| Verification pass                 | `pi.on("agent_before_settle")` — chain a `custom_message` entry and return `{ continue: true }` for one more model request                                                                                                                    |
+| Durable state (resume/compaction) | `pi.appendEntry("plan-gate", data)` — durable, excluded from context                                                                                                                                                                          |
+| State rebuild                     | `ctx.sessionManager.getBranch()` during `session_start`                                                                                                                                                                                       |
+| Widget/notify                     | `ctx.ui`, guarded by `ctx.mode === "tui"`                                                                                                                                                                                                     |
+| User command                      | `pi.registerCommand("plan-gate", ...)`                                                                                                                                                                                                        |
+| Subagent delegation               | Child pi subprocesses: `spawn("pi", ["--mode", "json", "-p", "--no-session", ...])` with per-agent `--model` / `--thinking` / `--tools` / `--append-system-prompt`; child JSONL stdout parsed per line (pattern: shipped `subagent/` example) |
+| E2E harness                       | `pi --mode json "prompt" --extension <path>` — JSONL events on stdout                                                                                                                                                                         |
 
 Handler-failure semantics that shape the code: **a throwing `tool_call`
 handler blocks the tool** (fail-safe). Our handlers must therefore catch their
@@ -98,25 +98,33 @@ model-facing surface small):
 
 ```ts
 type PlanOp =
-  | { op: "create"; goal: string;
+  | {
+      op: "create";
+      goal: string;
       requirements: { text: string }[];
-      steps: { text: string }[] }
+      steps: { text: string }[];
+    }
   | { op: "set_step"; id: number; status: StepStatus }
   | { op: "set_requirement"; id: number; status: ReqStatus; evidence?: string }
-  | { op: "finish" }        // signal done-ness; Gate 3 decides (see §8)
+  | { op: "finish" } // signal done-ness; Gate 3 decides (see §8)
   | { op: "abandon"; reason: string }
-  | { op: "exempt"; reason: string };  // declare current user request trivial
+  | { op: "exempt"; reason: string }; // declare current user request trivial
 
 type StepStatus = "pending" | "in_progress" | "done" | "skipped";
-type ReqStatus  = "pending" | "met" | "failed";
+type ReqStatus = "pending" | "met" | "failed";
 
 interface PlanState {
   goal: string;
-  requirements: { id: number; text: string; status: ReqStatus; evidence?: string }[];
-  steps:        { id: number; text: string; status: StepStatus }[];
+  requirements: {
+    id: number;
+    text: string;
+    status: ReqStatus;
+    evidence?: string;
+  }[];
+  steps: { id: number; text: string; status: StepStatus }[];
   status: "active" | "complete" | "abandoned";
-  finishRequested: boolean;  // set by op=finish; plan stays "active" until Gate 3 resolves it
-  settleForces: number;      // loop-guard counter for Gate 3
+  finishRequested: boolean; // set by op=finish; plan stays "active" until Gate 3 resolves it
+  settleForces: number; // loop-guard counter for Gate 3
 }
 ```
 
@@ -152,8 +160,8 @@ is rejected.
   they are separate pi processes the parent's gate never sees (§10).
 - **Block** otherwise with a reason that teaches the recovery:
   `"plan-gate: no active plan for this task. Call plan {op:'create', ...} to
-  plan the work, or plan {op:'exempt', reason} if it is genuinely trivial
-  (single-step, one file, no judgment required)."`
+plan the work, or plan {op:'exempt', reason} if it is genuinely trivial
+(single-step, one file, no judgment required)."`
 - Triviality is **model-decided but code-enforced**: `before_agent_start`
   injects a short guideline (only while no plan is active) stating the
   obligation and the two legitimate escapes, plus one sentence encouraging
@@ -248,7 +256,7 @@ The second MVP extension, `/work/subagent/`, vendored from pi's shipped
 - **Accepted limitations:** parallel/chain workers share the working tree —
   concurrent writers can clash, so MVP guidance is parallel = exploration /
   review agents only; worktree-isolated workers are future work (§15). And
-  like `bash`, the `subagent` tool itself is not gated: a model *could*
+  like `bash`, the `subagent` tool itself is not gated: a model _could_
   delegate implementation without a plan. Accepted — the gate forces explicit
   planning in the normal path; it is not a sandbox.
 
@@ -258,28 +266,28 @@ Project root `/work/plan-gate/` (pi extension directory; loadable via
 `pi --extension /work/plan-gate`, installable into
 `~/.pi/agent/extensions/plan-gate/`):
 
-| File | Responsibility |
-|---|---|
-| `index.ts` | Extension factory: register tool, commands, handlers, widget |
-| `state.ts` | `PlanState`, transitions, validation, rebuild-from-branch — **pure, no pi imports** |
-| `tools.ts` | `plan` tool: TypeBox schema, `execute()` delegating to `state.ts` |
-| `gates.ts` | Edit gate, settle gate, exemption expiry — decision logic as pure functions over state, pi wiring thin |
-| `inject.ts` | Guideline injection (`before_agent_start`), status message (`context`) |
-| `widget.ts` | TUI status text + transcript renderers for plan results and `plan-gate` entries; guarded by `ctx.mode === "tui"` |
-| `test/*.test.ts` | Unit tests (`node:test` + `tsx`) |
-| `test/e2e.sh` | E2E harness driving `pi --mode json --extension ... ` and asserting on the JSONL stream |
-| `package.json` | Extension metadata + dev deps (`tsx`, types) |
+| File             | Responsibility                                                                                                   |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `index.ts`       | Extension factory: register tool, commands, handlers, widget                                                     |
+| `state.ts`       | `PlanState`, transitions, validation, rebuild-from-branch — **pure, no pi imports**                              |
+| `tools.ts`       | `plan` tool: TypeBox schema, `execute()` delegating to `state.ts`                                                |
+| `gates.ts`       | Edit gate, settle gate, exemption expiry — decision logic as pure functions over state, pi wiring thin           |
+| `inject.ts`      | Guideline injection (`before_agent_start`), status message (`context`)                                           |
+| `widget.ts`      | TUI status text + transcript renderers for plan results and `plan-gate` entries; guarded by `ctx.mode === "tui"` |
+| `test/*.test.ts` | Unit tests (`node:test` + `tsx`)                                                                                 |
+| `test/e2e.sh`    | E2E harness driving `pi --mode json --extension ... ` and asserting on the JSONL stream                          |
+| `package.json`   | Extension metadata + dev deps (`tsx`, types)                                                                     |
 
 Second extension root `/work/subagent/` (vendored from the shipped example):
 
-| File | Responsibility |
-|---|---|
-| `index.ts` | `subagent` tool: param validation, subprocess spawn/stream, result assembly, TUI rendering |
-| `agents.ts` | Agent discovery (bundled + user + project scopes) and markdown/frontmatter parsing |
-| `agents/*.md` | Bundled scout / planner / worker / reviewer definitions |
-| `prompts/*.md` | Workflow prompt templates (scout→planner→worker etc.) |
-| `test/agents.test.ts` | Discovery/parsing unit tests (`node:test` + `tsx`) |
-| `package.json` | Extension metadata + dev deps |
+| File                  | Responsibility                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `index.ts`            | `subagent` tool: param validation, subprocess spawn/stream, result assembly, TUI rendering |
+| `agents.ts`           | Agent discovery (bundled + user + project scopes) and markdown/frontmatter parsing         |
+| `agents/*.md`         | Bundled scout / planner / worker / reviewer definitions                                    |
+| `prompts/*.md`        | Workflow prompt templates (scout→planner→worker etc.)                                      |
+| `test/agents.test.ts` | Discovery/parsing unit tests (`node:test` + `tsx`)                                         |
+| `package.json`        | Extension metadata + dev deps                                                              |
 
 Unit-testable logic lives in pure modules (`state.ts`/`gates.ts`,
 `agents.ts`); pi-facing files stay thin so the tests need no pi runtime.
@@ -315,7 +323,7 @@ Unit-testable logic lives in pure modules (`state.ts`/`gates.ts`,
     rules (evidence required, one active plan, exemption expiry on new user
     message).
   - Gate decisions as pure functions: `shouldBlockEdit(state, toolName,
-    isNested)` truth table; `settleDecision(state)` incl. loop-guard boundary
+isNested)` truth table; `settleDecision(state)` incl. loop-guard boundary
     (`settleForces` 0→1→2→allow).
   - Rebuild: synthetic branch entry sequences (empty, normal, corrupt,
     post-compaction) → expected state.
@@ -334,10 +342,10 @@ Unit-testable logic lives in pure modules (`state.ts`/`gates.ts`,
      Implementation-delegation variant: plan created, file creation delegated
      to `worker` → file exists; child output contains no plan-gate block
      reason (child ran ungated with `PLAN_GATE_DISABLED=1`).
-  Assertions tolerate wording drift (match on tool names, op fields, and block
-  reasons, not prose). If a scripted mock provider via pi's custom-provider
-  API proves practical during implementation, prefer it for determinism; that
-  is an implementation-time decision, not a spec requirement.
+     Assertions tolerate wording drift (match on tool names, op fields, and block
+     reasons, not prose). If a scripted mock provider via pi's custom-provider
+     API proves practical during implementation, prefer it for determinism; that
+     is an implementation-time decision, not a spec requirement.
 
 ## 15. Future sub-projects (not this spec)
 
