@@ -33,7 +33,7 @@ import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { type AgentConfig, type AgentScope, discoverAgents } from "./agents.ts";
 import { JsonLineBuffer, parseChildLine, RunRegistry, type RunActivity, type ChildStatus, type UsageStats } from "./run-activity.ts";
-import { formatToolCall, formatUsageStats } from "./run-format.ts";
+import { formatActivity, formatToolCall, formatUsageStats } from "./run-format.ts";
 
 const MAX_PARALLEL_TASKS = 8;
 const MAX_CONCURRENCY = 4;
@@ -884,7 +884,12 @@ export default function (pi: ExtensionAPI) {
 			return new Text(text, 0, 0);
 		},
 
-		renderResult(result, { expanded }, theme, _context) {
+		renderResult(result, { expanded }, theme, context) {
+			for (const run of runs.forTool(context.toolCallId)) {
+				if (run.status === "pending" || run.status === "running") {
+					runs.attachInvalidator(run.id, context.invalidate);
+				}
+			}
 			const details = result.details as SubagentDetails | undefined;
 			if (!details || details.results.length === 0) {
 				const text = result.content[0];
@@ -917,11 +922,16 @@ export default function (pi: ExtensionAPI) {
 				return theme.fg("success", "✓");
 			};
 
+			const suffix = (run: RunActivity | undefined) =>
+				run ? ` · ${formatActivity(run, Date.now(), theme.fg.bind(theme))}` : "";
+
 			if (details.mode === "single" && details.results.length === 1) {
 				const r = details.results[0];
 				const isError = isFailedResult(r);
 				const isRunning = r.status === "pending" || r.status === "running";
 				const icon = resultIcon(r);
+				const run = runs.get(`${context.toolCallId}:single`);
+				const runLive = run !== undefined && (run.status === "pending" || run.status === "running");
 				const displayItems = getDisplayItems(r.messages);
 				const finalOutput = getFinalOutput(r.messages);
 
@@ -930,6 +940,7 @@ export default function (pi: ExtensionAPI) {
 					let header = `${icon} ${theme.fg("toolTitle", theme.bold(r.agent))}${theme.fg("muted", ` (${r.agentSource})`)}`;
 					if (isRunning) header += ` ${theme.fg("warning", `[${r.status}]`)}`;
 					else if (isError) header += ` ${theme.fg("error", `[${r.stopReason ?? r.status}]`)}`;
+					header += suffix(run);
 					container.addChild(new Text(header, 0, 0));
 					if (isError && r.errorMessage)
 						container.addChild(new Text(theme.fg("error", `Error: ${r.errorMessage}`), 0, 0));
@@ -970,9 +981,11 @@ export default function (pi: ExtensionAPI) {
 				let text = `${icon} ${theme.fg("toolTitle", theme.bold(r.agent))}${theme.fg("muted", ` (${r.agentSource})`)}`;
 				if (isRunning) text += ` ${theme.fg("warning", `[${r.status}]`)}`;
 				else if (isError) text += ` ${theme.fg("error", `[${r.stopReason ?? r.status}]`)}`;
+				text += suffix(run);
 				if (isError && r.errorMessage) text += `\n${theme.fg("error", `Error: ${r.errorMessage}`)}`;
-				else if (displayItems.length === 0) text += `\n${theme.fg("muted", "(no output)")}`;
-				else {
+				else if (displayItems.length === 0) {
+					if (!runLive) text += `\n${theme.fg("muted", "(no output)")}`;
+				} else {
 					text += `\n${renderDisplayItems(displayItems, COLLAPSED_ITEM_COUNT)}`;
 					if (displayItems.length > COLLAPSED_ITEM_COUNT) text += `\n${theme.fg("muted", "(Ctrl+O to expand)")}`;
 				}
@@ -1032,7 +1045,9 @@ export default function (pi: ExtensionAPI) {
 						container.addChild(new Spacer(1));
 						container.addChild(
 							new Text(
-								`${theme.fg("muted", `─── Step ${r.step}: `) + theme.fg("accent", r.agent)} ${rIcon}`,
+								`${theme.fg("muted", `─── Step ${r.step}: `) + theme.fg("accent", r.agent)} ${rIcon}${suffix(
+									runs.get(`${context.toolCallId}:chain:${r.step}`),
+								)}`,
 								0,
 								0,
 							),
@@ -1085,11 +1100,15 @@ export default function (pi: ExtensionAPI) {
 				for (const r of details.results) {
 					const rIcon = resultIcon(r);
 					const displayItems = getDisplayItems(r.messages);
-					text += `\n\n${theme.fg("muted", `─── Step ${r.step}: `)}${theme.fg("accent", r.agent)} ${rIcon}`;
+					const run = runs.get(`${context.toolCallId}:chain:${r.step}`);
+					const runLive = run !== undefined && (run.status === "pending" || run.status === "running");
+					text += `\n\n${theme.fg("muted", `─── Step ${r.step}: `)}${theme.fg("accent", r.agent)} ${rIcon}${suffix(run)}`;
 					if (displayItems.length === 0) {
-						const failed = isFailedResult(r);
-						const summary = failed ? getFailureSummary(r) : "(no output)";
-						text += `\n${theme.fg(failed ? "error" : "muted", summary)}`;
+						if (!runLive) {
+							const failed = isFailedResult(r);
+							const summary = failed ? getFailureSummary(r) : "(no output)";
+							text += `\n${theme.fg(failed ? "error" : "muted", summary)}`;
+						}
 					} else {
 						text += `\n${renderDisplayItems(displayItems, 5)}`;
 					}
@@ -1123,14 +1142,20 @@ export default function (pi: ExtensionAPI) {
 						),
 					);
 
-					for (const r of details.results) {
+					for (const [i, r] of details.results.entries()) {
 						const rIcon = resultIcon(r);
 						const displayItems = getDisplayItems(r.messages);
 						const finalOutput = getFinalOutput(r.messages);
 
 						container.addChild(new Spacer(1));
 						container.addChild(
-							new Text(`${theme.fg("muted", "─── ") + theme.fg("accent", r.agent)} ${rIcon}`, 0, 0),
+							new Text(
+								`${theme.fg("muted", "─── ") + theme.fg("accent", r.agent)} ${rIcon}${suffix(
+									runs.get(`${context.toolCallId}:parallel:${i}`),
+								)}`,
+								0,
+								0,
+							),
 						);
 						container.addChild(new Text(theme.fg("muted", "Task: ") + theme.fg("dim", r.task), 0, 0));
 						if (isFailedResult(r) && r.errorMessage)
@@ -1173,17 +1198,21 @@ export default function (pi: ExtensionAPI) {
 
 				// Collapsed view (or still running)
 				let text = `${icon} ${theme.fg("toolTitle", theme.bold("parallel "))}${theme.fg("accent", status)}`;
-				for (const r of details.results) {
+				for (const [i, r] of details.results.entries()) {
 					const rIcon = resultIcon(r);
 					const displayItems = getDisplayItems(r.messages);
-					text += `\n\n${theme.fg("muted", "─── ")}${theme.fg("accent", r.agent)} ${rIcon}`;
+					const run = runs.get(`${context.toolCallId}:parallel:${i}`);
+					const runLive = run !== undefined && (run.status === "pending" || run.status === "running");
+					text += `\n\n${theme.fg("muted", "─── ")}${theme.fg("accent", r.agent)} ${rIcon}${suffix(run)}`;
 					if (displayItems.length === 0) {
-						const failed = isFailedResult(r);
-						let summary = "(no output)";
-						if (r.status === "pending") summary = "(pending...)";
-						else if (r.status === "running") summary = "(running...)";
-						else if (failed) summary = getFailureSummary(r);
-						text += `\n${theme.fg(failed ? "error" : "muted", summary)}`;
+						if (!runLive) {
+							const failed = isFailedResult(r);
+							let summary = "(no output)";
+							if (r.status === "pending") summary = "(pending...)";
+							else if (r.status === "running") summary = "(running...)";
+							else if (failed) summary = getFailureSummary(r);
+							text += `\n${theme.fg(failed ? "error" : "muted", summary)}`;
+						}
 					} else {
 						text += `\n${renderDisplayItems(displayItems, 5)}`;
 					}
