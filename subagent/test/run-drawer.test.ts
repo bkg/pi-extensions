@@ -1,10 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import type { KeybindingsManager } from "@earendil-works/pi-tui";
 import {
+	AgentDrawer,
+	type AgentDrawerOptions,
 	buildTranscriptBlocks,
 	capTranscriptBlocks,
 	filterRuns,
-	type TranscriptBlock,
+	registerAgentDrawer,
 } from "../run-drawer.ts";
 import { RunRegistry } from "../run-activity.ts";
 import {
@@ -146,4 +150,125 @@ test("capTranscriptBlocks keeps the last 500 blocks, flags the cut, and caps blo
 	const text = (huge[0] as { text: string }).text;
 	assert.equal(Buffer.byteLength(text, "utf8") <= 8192, true);
 	assert.match(text, /truncated/);
+});
+
+const fakeTheme = { fg: (_c: string, t: string) => t, bold: (t: string) => t } as Theme;
+const fakeKeybindings = {
+	matches: (data: string, binding: string) =>
+		({
+			"tui.select.up": "up",
+			"tui.select.down": "down",
+			"tui.select.pageUp": "pageUp",
+			"tui.select.pageDown": "pageDown",
+			"tui.select.confirm": "enter",
+			"tui.select.cancel": "escape",
+		})[binding] === data,
+} as unknown as KeybindingsManager;
+
+function makeDrawer(runs: RunRegistry, options: Partial<AgentDrawerOptions> = {}) {
+	return new AgentDrawer({
+		runs,
+		theme: fakeTheme,
+		keybindings: fakeKeybindings,
+		requestRender() {},
+		done() {},
+		maxHeight: () => 12,
+		...options,
+	});
+}
+
+test("drawer clamps output to maxHeight and scrolls/follows the transcript", () => {
+	const runs = new RunRegistry();
+	const run = runs.create({ id: "tc:single", toolCallId: "tc", agent: "scout", task: "x" }, 0);
+	for (let i = 0; i < 20; i++) {
+		run.ingest(messageEnd(assistantMessage([{ type: "text", text: `line ${i}` }])), i + 1);
+	}
+	const drawer = makeDrawer(runs, { maxHeight: () => 12 });
+	drawer.handleInput("enter");
+	const lines = drawer.render(80);
+	assert.equal(lines.length <= 12, true);
+	assert.match(lines.join("\n"), /line 19/);
+	drawer.handleInput("up");
+	const scrolled = drawer.render(80).join("\n");
+	assert.notEqual(scrolled, lines.join("\n"));
+	drawer.handleInput("f");
+	assert.match(drawer.render(80).join("\n"), /line 19/);
+	drawer.close();
+	runs.dispose();
+});
+
+test("double k aborts live runs; second press after expiry re-arms; esc clears arm; close clears timer", (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const runs = new RunRegistry();
+	const run = runs.create({ id: "tc:single", toolCallId: "tc", agent: "scout", task: "x" }, 0);
+	let aborted = 0;
+	run.controller.signal.addEventListener("abort", () => aborted++);
+	const drawer = makeDrawer(runs, { initialRunId: run.id });
+	drawer.handleInput("k");
+	assert.equal(aborted, 0);
+	drawer.handleInput("k");
+	assert.equal(aborted, 1);
+	drawer.close();
+
+	const run2 = runs.create({ id: "tc2:single", toolCallId: "tc2", agent: "scout", task: "y" }, 1);
+	const drawer2 = makeDrawer(runs, { initialRunId: run2.id });
+	drawer2.handleInput("k");
+	drawer2.handleInput("escape");
+	drawer2.handleInput("k");
+	assert.equal(run2.controller.signal.aborted, false);
+	t.mock.timers.tick(2000);
+	drawer2.handleInput("k");
+	assert.equal(run2.controller.signal.aborted, false);
+	drawer2.handleInput("k");
+	assert.equal(run2.controller.signal.aborted, true);
+	drawer2.close();
+	runs.dispose();
+});
+
+test("esc returns to list when opened from it and closes when opened directly", () => {
+	const runs = new RunRegistry();
+	const a = runs.create({ id: "tc:d:0", toolCallId: "tc", agent: "scout", task: "a" }, 0);
+	runs.create({ id: "tc:d:1", toolCallId: "tc", agent: "worker", task: "b" }, 1);
+	let closed = 0;
+	const drawer = makeDrawer(runs, { done: () => closed++ });
+	drawer.handleInput("enter");
+	drawer.handleInput("escape");
+	assert.equal(closed, 0);
+	assert.match(drawer.render(80).join("\n"), /scout/);
+	drawer.handleInput("escape");
+	assert.equal(closed, 1);
+
+	const direct = makeDrawer(runs, { initialRunId: a.id, done: () => closed++ });
+	direct.handleInput("escape");
+	assert.equal(closed, 2);
+	runs.dispose();
+});
+
+test("registerAgentDrawer reports no runs without opening the drawer", async () => {
+	let notified: string | undefined;
+	let opened = false;
+	let handler: ((args: string, ctx: any) => Promise<void>) | undefined;
+	const pi = {
+		registerCommand: (_name: string, opts: any) => {
+			handler = opts.handler;
+		},
+		registerShortcut: () => {},
+	} as any;
+	const ctx = {
+		mode: "tui",
+		ui: {
+			notify: (m: string) => {
+				notified = m;
+			},
+			custom: () => {
+				opened = true;
+			},
+		},
+	} as any;
+	const runs = new RunRegistry();
+	registerAgentDrawer(pi, runs);
+	await handler!("", ctx);
+	assert.equal(opened, false);
+	assert.match(notified ?? "", /no runs/);
+	runs.dispose();
 });

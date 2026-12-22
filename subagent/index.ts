@@ -33,6 +33,7 @@ import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { type AgentConfig, type AgentScope, discoverAgents } from "./agents.ts";
 import { JsonLineBuffer, parseChildLine, RunRegistry, type RunActivity, type ChildStatus, type UsageStats } from "./run-activity.ts";
+import { registerAgentDrawer } from "./run-drawer.ts";
 import { formatActivity, formatToolCall, formatUsageStats } from "./run-format.ts";
 
 const MAX_PARALLEL_TASKS = 8;
@@ -524,6 +525,7 @@ const SubagentParams = Type.Object({
 export default function (pi: ExtensionAPI) {
 	const runs = new RunRegistry();
 	pi.on("session_shutdown", () => runs.dispose());
+	registerAgentDrawer(pi, runs);
 
 	// Tool execute results cannot set runtime error state directly, so patch it through the result hook.
 	pi.on("tool_result", (event) => {
