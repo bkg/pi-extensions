@@ -26,14 +26,13 @@ import {
 	type ExtensionAPI,
 	getAgentDir,
 	getMarkdownTheme,
-	type JsonAgentSessionEvent,
 	truncateHead,
 	withFileMutationQueue,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { type AgentConfig, type AgentScope, discoverAgents } from "./agents.ts";
-import { type ChildStatus, type UsageStats } from "./run-activity.ts";
+import { JsonLineBuffer, parseChildLine, RunRegistry, type RunActivity, type ChildStatus, type UsageStats } from "./run-activity.ts";
 import { formatToolCall, formatUsageStats } from "./run-format.ts";
 
 const MAX_PARALLEL_TASKS = 8;
@@ -251,64 +250,86 @@ function createUnstartedResult(
 }
 
 async function runSingleAgent(
+	runs: RunRegistry,
 	dispatchDefaults: DispatchDefaults,
 	resolvedAgent: ResolvedAgent,
-	agentName: string,
+	activity: RunActivity,
 	task: string,
-	step: number | undefined,
 	signal: AbortSignal | undefined,
 	onUpdate: OnUpdateCallback | undefined,
 	makeDetails: (results: SingleResult[]) => SubagentDetails,
 ): Promise<SingleResult> {
-	if (signal?.aborted) {
-		return createUnstartedResult(agentName, task, step, "aborted", "Subagent was aborted before starting");
-	}
-
-	const effectiveCwd = resolvedAgent.cwd;
-	const agent = resolvedAgent.agent;
-	if (!agent) {
-		const available = resolvedAgent.available.map((candidate) => `"${candidate.name}"`).join(", ") || "none";
-		return createUnstartedResult(
-			agentName,
-			task,
-			step,
-			"failed",
-			`Unknown agent: "${agentName}". Available agents: ${available}.`,
-		);
-	}
-
-	const args: string[] = ["--mode", "json", "-p", "--no-session"];
-	const inheritsDispatchConfig = !agent.model;
-	const model = agent.model ?? dispatchDefaults.model;
-	if (model) args.push("--model", model);
-	if (inheritsDispatchConfig && dispatchDefaults.thinkingLevel) {
-		args.push("--thinking", dispatchDefaults.thinkingLevel);
-	}
-	if (agent.tools && agent.tools.length > 0) args.push("--tools", agent.tools.join(","));
-
+	const agentName = activity.agent;
+	const step = activity.step;
+	const combined = signal ? AbortSignal.any([signal, activity.controller.signal]) : activity.controller.signal;
+	let activityFinished = false;
+	const finishActivity = (status: ChildStatus, errorMessage?: string) => {
+		if (activityFinished) return;
+		activityFinished = true;
+		runs.finish(activity.id, status, errorMessage);
+	};
+	let currentResult: SingleResult | undefined;
+	const snapshotResult = () => {
+		if (!currentResult) return;
+		currentResult.messages = [...activity.messages];
+		currentResult.usage = { ...activity.usage };
+		currentResult.stopReason = activity.stopReason;
+		currentResult.errorMessage = activity.errorMessage;
+		currentResult.model = activity.model ?? currentResult.model;
+	};
 	let tmpPromptDir: string | null = null;
 	let tmpPromptPath: string | null = null;
-	const currentResult: SingleResult = {
-		agent: agentName,
-		agentSource: agent.source,
-		task,
-		status: "running",
-		exitCode: null,
-		messages: [],
-		stderr: "",
-		usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0 },
-		model,
-		step,
-	};
-
-	const emitUpdate = () => {
-		onUpdate?.({
-			content: [{ type: "text", text: getFinalOutput(currentResult.messages) || "(running...)" }],
-			details: makeDetails([currentResult]),
-		});
-	};
 
 	try {
+		if (combined.aborted) {
+			const msg = "Subagent was aborted before starting";
+			const result = createUnstartedResult(agentName, task, step, "aborted", msg);
+			finishActivity("aborted", msg);
+			return result;
+		}
+
+		const effectiveCwd = resolvedAgent.cwd;
+		const agent = resolvedAgent.agent;
+		if (!agent) {
+			const available = resolvedAgent.available.map((candidate) => `"${candidate.name}"`).join(", ") || "none";
+			const msg = `Unknown agent: "${agentName}". Available agents: ${available}.`;
+			const result = createUnstartedResult(agentName, task, step, "failed", msg);
+			finishActivity("failed", msg);
+			return result;
+		}
+
+		const args: string[] = ["--mode", "json", "-p", "--no-session"];
+		const inheritsDispatchConfig = !agent.model;
+		const model = agent.model ?? dispatchDefaults.model;
+		if (model) args.push("--model", model);
+		if (inheritsDispatchConfig && dispatchDefaults.thinkingLevel) {
+			args.push("--thinking", dispatchDefaults.thinkingLevel);
+		}
+		if (agent.tools && agent.tools.length > 0) args.push("--tools", agent.tools.join(","));
+
+		const result: SingleResult = {
+			agent: agentName,
+			agentSource: agent.source,
+			task,
+			status: "running",
+			exitCode: null,
+			messages: [],
+			stderr: "",
+			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0 },
+			model,
+			step,
+		};
+		currentResult = result;
+
+		const emitUpdate = () => {
+			onUpdate?.({
+				content: [{ type: "text", text: getFinalOutput(result.messages) || "(running...)" }],
+				details: makeDetails([result]),
+			});
+		};
+
+		activity.start();
+
 		if (agent.systemPrompt.trim()) {
 			const tmp = await writePromptToTempFile(agent.name, agent.systemPrompt);
 			tmpPromptDir = tmp.dir;
@@ -316,10 +337,13 @@ async function runSingleAgent(
 			args.push("--append-system-prompt", tmpPromptPath);
 		}
 
-		if (signal?.aborted) {
-			currentResult.status = "aborted";
-			currentResult.errorMessage = "Subagent was aborted before starting";
-			return currentResult;
+		if (combined.aborted) {
+			result.status = "aborted";
+			result.errorMessage = "Subagent was aborted before starting";
+			finishActivity("aborted", result.errorMessage);
+			snapshotResult();
+			result.status = "aborted";
+			return result;
 		}
 
 		args.push(`Task: ${task}`);
@@ -331,50 +355,26 @@ async function runSingleAgent(
 			let exited = false;
 			let closed = false;
 			let killTimer: ReturnType<typeof setTimeout> | undefined;
-			let buffer = "";
+			const lineBuffer = new JsonLineBuffer();
 
 			const processLine = (line: string) => {
-				if (!line.trim()) return;
-				let event: JsonAgentSessionEvent;
-				try {
-					event = JSON.parse(line) as JsonAgentSessionEvent;
-				} catch {
-					return;
+				const event = parseChildLine(line);
+				if (!event) return;
+				activity.ingest(event);
+				if (event.type === "message_end") {
+					snapshotResult();
+					emitUpdate();
 				}
-				if (event.type !== "message_end") return;
-				const eventMessage = event.message;
-				if (
-					eventMessage.role !== "user" &&
-					eventMessage.role !== "assistant" &&
-					eventMessage.role !== "toolResult"
-				) {
-					return;
-				}
-				const message = eventMessage as Message;
-				currentResult.messages.push(message);
-				if (message.role === "assistant") {
-					currentResult.usage.turns++;
-					currentResult.usage.input += message.usage.input;
-					currentResult.usage.output += message.usage.output;
-					currentResult.usage.cacheRead += message.usage.cacheRead;
-					currentResult.usage.cacheWrite += message.usage.cacheWrite;
-					currentResult.usage.cost += message.usage.cost.total;
-					currentResult.usage.contextTokens = message.usage.totalTokens;
-					if (!currentResult.model) currentResult.model = message.model;
-					currentResult.stopReason = message.stopReason;
-					currentResult.errorMessage = message.errorMessage;
-				}
-				emitUpdate();
 			};
 
 			let proc: ReturnType<typeof spawn>;
-			const finish = (result: ProcessOutcome) => {
+			const finish = (processOutcome: ProcessOutcome) => {
 				if (settled) return;
 				settled = true;
 				closed = true;
 				if (killTimer) clearTimeout(killTimer);
-				if (signal) signal.removeEventListener("abort", abortProcess);
-				resolve(result);
+				combined.removeEventListener("abort", abortProcess);
+				resolve(processOutcome);
 			};
 			const abortProcess = () => {
 				if (closed || exited || proc.exitCode !== null || proc.signalCode !== null) return;
@@ -401,56 +401,80 @@ async function runSingleAgent(
 			}
 
 			proc.stdout?.on("data", (data) => {
-				// Split only the new text, so a long line arriving in many chunks is not rescanned per chunk.
-				const lines = data.toString().split("\n");
-				lines[0] = buffer + lines[0];
-				buffer = lines.pop() || "";
-				for (const line of lines) processLine(line);
+				for (const line of lineBuffer.push(data.toString())) processLine(line);
 			});
 			proc.stderr?.on("data", (data) => {
-				currentResult.stderr += data.toString();
+				result.stderr += data.toString();
+				activity.addStderr(data.toString());
 			});
 			proc.on("exit", () => {
 				exited = true;
 			});
 			proc.on("close", (code, terminationSignal) => {
-				if (buffer.trim()) processLine(buffer);
+				const remaining = lineBuffer.flush();
+				if (remaining) processLine(remaining);
 				finish({ code, signal: terminationSignal });
 			});
 			proc.on("error", (error) => {
 				finish({ code: null, signal: null, spawnError: error });
 			});
 
-			if (signal) {
-				if (signal.aborted) abortProcess();
-				else signal.addEventListener("abort", abortProcess, { once: true });
-			}
+			if (combined.aborted) abortProcess();
+			else combined.addEventListener("abort", abortProcess, { once: true });
 		});
 
-		currentResult.exitCode = outcome.code;
-		currentResult.terminationSignal = outcome.signal ?? undefined;
+		result.exitCode = outcome.code;
+		result.terminationSignal = outcome.signal ?? undefined;
 
 		if (wasAborted) {
-			currentResult.status = "aborted";
-			currentResult.errorMessage ||= "Subagent was aborted";
+			result.status = "aborted";
+			result.errorMessage ||= "Subagent was aborted";
 		} else if (outcome.spawnError) {
-			currentResult.status = "failed";
-			currentResult.errorMessage = `Failed to spawn subagent: ${outcome.spawnError.message}`;
+			result.status = "failed";
+			result.errorMessage = `Failed to spawn subagent: ${outcome.spawnError.message}`;
 		} else if (outcome.signal) {
-			currentResult.status = "failed";
-			currentResult.errorMessage ||= `Subagent terminated by signal ${outcome.signal}`;
+			result.status = "failed";
+			result.errorMessage ||= `Subagent terminated by signal ${outcome.signal}`;
 		} else if (outcome.code !== 0) {
-			currentResult.status = "failed";
-			currentResult.errorMessage ||= `Subagent exited with code ${outcome.code}`;
-		} else if (currentResult.stopReason === "aborted") {
-			currentResult.status = "aborted";
-		} else if (currentResult.stopReason === "error") {
-			currentResult.status = "failed";
+			result.status = "failed";
+			result.errorMessage ||= `Subagent exited with code ${outcome.code}`;
+		} else if (result.stopReason === "aborted") {
+			result.status = "aborted";
+		} else if (result.stopReason === "error") {
+			result.status = "failed";
 		} else {
-			currentResult.status = "completed";
+			result.status = "completed";
 		}
-		return currentResult;
+		const finalStatus = result.status;
+		finishActivity(finalStatus, result.errorMessage);
+		snapshotResult();
+		result.status = finalStatus;
+		return result;
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		if (currentResult) {
+			currentResult.status = "failed";
+			if (!currentResult.errorMessage) currentResult.errorMessage = message;
+		}
+		finishActivity("failed", message);
+		if (currentResult) {
+			snapshotResult();
+			currentResult.status = "failed";
+		}
+		throw error;
 	} finally {
+		if (
+			currentResult &&
+			activity.status !== "completed" &&
+			activity.status !== "failed" &&
+			activity.status !== "aborted"
+		) {
+			currentResult.status = "failed";
+			currentResult.errorMessage ??= "Subagent failed before completion";
+			finishActivity("failed", currentResult.errorMessage);
+			snapshotResult();
+			currentResult.status = "failed";
+		}
 		if (tmpPromptPath) {
 			try {
 				fs.unlinkSync(tmpPromptPath);
@@ -498,6 +522,9 @@ const SubagentParams = Type.Object({
 });
 
 export default function (pi: ExtensionAPI) {
+	const runs = new RunRegistry();
+	pi.on("session_shutdown", () => runs.dispose());
+
 	// Tool execute results cannot set runtime error state directly, so patch it through the result hook.
 	pi.on("tool_result", (event) => {
 		if (event.toolName !== "subagent") return;
@@ -517,7 +544,7 @@ export default function (pi: ExtensionAPI) {
 		].join(" "),
 		parameters: SubagentParams,
 
-		async execute(_toolCallId, params, signal, onUpdate, ctx) {
+		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			// StringEnum returns a pi-schema type that TypeBox's Optional cannot unwrap;
 			// the runtime schema still validates it, so narrow at this boundary only.
 			const agentScope = (params.agentScope ?? "user") as AgentScope;
@@ -621,12 +648,20 @@ export default function (pi: ExtensionAPI) {
 							}
 						: undefined;
 
+					const activity = runs.create({
+						id: `${toolCallId}:chain:${i + 1}`,
+						toolCallId,
+						agent: step.agent,
+						task: step.task,
+						step: i + 1,
+						status: "pending",
+					});
 					const result = await runSingleAgent(
+						runs,
 						dispatchDefaults,
 						resolvedChain[i],
-						step.agent,
+						activity,
 						taskWithContext,
-						i + 1,
 						signal,
 						chainUpdate,
 						makeDetails("chain"),
@@ -705,13 +740,22 @@ export default function (pi: ExtensionAPI) {
 					}
 				};
 
+				const parallelRuns = params.tasks.map((t, i) =>
+					runs.create({
+						id: `${toolCallId}:parallel:${i}`,
+						toolCallId,
+						agent: t.agent,
+						task: t.task,
+						status: "pending",
+					}),
+				);
 				const results = await mapWithConcurrencyLimit(params.tasks, MAX_CONCURRENCY, async (t, index) => {
 					const result = await runSingleAgent(
+						runs,
 						dispatchDefaults,
 						resolvedTasks[index],
-						t.agent,
+						parallelRuns[index],
 						t.task,
-						undefined,
 						signal,
 						// Per-task update callback
 						(partial) => {
@@ -748,12 +792,19 @@ export default function (pi: ExtensionAPI) {
 			}
 
 			if (params.agent && params.task && resolvedSingle) {
+				const activity = runs.create({
+					id: `${toolCallId}:single`,
+					toolCallId,
+					agent: params.agent,
+					task: params.task,
+					status: "pending",
+				});
 				const result = await runSingleAgent(
+					runs,
 					dispatchDefaults,
 					resolvedSingle,
-					params.agent,
+					activity,
 					params.task,
-					undefined,
 					signal,
 					onUpdate,
 					makeDetails("single"),
