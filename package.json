@@ -6,11 +6,15 @@
     "lint": "eslint subagent web-search",
     "lint:fix": "eslint --fix subagent web-search",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm --dir subagent run typecheck && pnpm --dir web-search run typecheck",
+    "test": "pnpm --dir subagent test && pnpm --dir web-search test",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
     "eslint": "10.8.1",
-    "typescript-eslint": "8.67.0",
-    "prettier": "3.9.6"
+    "prettier": "3.9.6",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.67.0"
   }
 }

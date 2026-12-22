@@ -55,6 +55,10 @@ cd web-search && pnpm test            # unit suite (fixtures, no network)
 cd web-search && pnpm run typecheck
 cd web-search && LIVE=1 pnpm test     # opt-in live tests (network)
 
-# lint all three packages from the repo root
+# repo-wide checks from the root
 pnpm lint
+pnpm format:check
+pnpm typecheck
+pnpm test
+pnpm check             # all of the checks above
 ```
