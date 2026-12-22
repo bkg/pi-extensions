@@ -5,6 +5,43 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { RunActivity, UsageStats } from "./activity.ts";
 
+export interface Utf8Truncation {
+  text: string;
+  omittedBytes: number;
+  truncated: boolean;
+}
+
+export function truncateUtf8Bytes(
+  text: string,
+  maxBytes: number,
+): Utf8Truncation {
+  const totalBytes = Buffer.byteLength(text, "utf8");
+  if (totalBytes <= maxBytes) {
+    return { text, omittedBytes: 0, truncated: false };
+  }
+
+  let kept = "";
+  let keptBytes = 0;
+  for (const char of text) {
+    const charBytes = Buffer.byteLength(char, "utf8");
+    if (keptBytes + charBytes > maxBytes) break;
+    kept += char;
+    keptBytes += charBytes;
+  }
+  return { text: kept, omittedBytes: totalBytes - keptBytes, truncated: true };
+}
+
+export function truncateUtf8(
+  text: string,
+  maxBytes: number,
+  suffix: string,
+): string {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+  const suffixBytes = Buffer.byteLength(suffix, "utf8");
+  if (suffixBytes >= maxBytes) return suffix.slice(0, maxBytes);
+  return truncateUtf8Bytes(text, maxBytes - suffixBytes).text + suffix;
+}
+
 export function formatTokens(count: number): string {
   if (count < 1000) return count.toString();
   if (count < 10000) return `${(count / 1000).toFixed(1)}k`;

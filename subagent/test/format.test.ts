@@ -5,6 +5,8 @@ import {
   formatDuration,
   formatToolCall,
   formatUsageStats,
+  truncateUtf8,
+  truncateUtf8Bytes,
 } from "../format.ts";
 import {
   makeActivity,
@@ -15,6 +17,25 @@ import {
   toolStart,
   toolUpdate,
 } from "./fixtures.ts";
+
+test("truncateUtf8Bytes never splits a surrogate pair at the byte cap", () => {
+  const prefix = "a".repeat(51_197);
+  const text = `${prefix}😀${"x".repeat(100)}`;
+  const result = truncateUtf8Bytes(text, 50 * 1024);
+  assert.equal(result.truncated, true);
+  assert.equal(result.text, prefix);
+  assert.equal(
+    result.omittedBytes,
+    Buffer.byteLength(text, "utf8") - Buffer.byteLength(prefix, "utf8"),
+  );
+});
+
+test("truncateUtf8 keeps its suffix inside the byte cap", () => {
+  assert.equal(truncateUtf8("short", 10, " …"), "short");
+  const capped = truncateUtf8("a".repeat(20), 10, " …");
+  assert.equal(Buffer.byteLength(capped, "utf8") <= 10, true);
+  assert.match(capped, / …$/);
+});
 
 test("formatDuration pins the display rules", () => {
   assert.equal(formatDuration(0), "0.0s");

@@ -45,7 +45,12 @@ import {
   type UsageStats,
 } from "./activity.ts";
 import { registerAgentDrawer } from "./drawer.ts";
-import { formatActivity, formatToolCall, formatUsageStats } from "./format.ts";
+import {
+  formatActivity,
+  formatToolCall,
+  formatUsageStats,
+  truncateUtf8Bytes,
+} from "./format.ts";
 
 const MAX_PARALLEL_TASKS = 8;
 const MAX_CONCURRENCY = 4;
@@ -127,14 +132,9 @@ function getResultOutput(result: SingleResult): string {
 }
 
 function truncateParallelOutput(output: string): string {
-  const byteLength = Buffer.byteLength(output, "utf8");
-  if (byteLength <= PER_TASK_OUTPUT_CAP) return output;
-
-  let truncated = output.slice(0, PER_TASK_OUTPUT_CAP);
-  while (Buffer.byteLength(truncated, "utf8") > PER_TASK_OUTPUT_CAP) {
-    truncated = truncated.slice(0, -1);
-  }
-  return `${truncated}\n\n[Output truncated: ${byteLength - Buffer.byteLength(truncated, "utf8")} bytes omitted. Full output preserved in tool details.]`;
+  const result = truncateUtf8Bytes(output, PER_TASK_OUTPUT_CAP);
+  if (!result.truncated) return output;
+  return `${result.text}\n\n[Output truncated: ${result.omittedBytes} bytes omitted. Full output preserved in tool details.]`;
 }
 
 function truncateModelOutput(output: string): string {

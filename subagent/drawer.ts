@@ -17,6 +17,7 @@ import {
   formatDuration,
   formatToolCall,
   formatUsageStats,
+  truncateUtf8,
 } from "./format.ts";
 
 export type TranscriptBlock =
@@ -72,21 +73,6 @@ export function filterRuns(
     if (aLive) return b.startedAt - a.startedAt;
     return (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt);
   });
-}
-
-function truncateUtf8(text: string, maxBytes: number, suffix: string): string {
-  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
-  const target = maxBytes - Buffer.byteLength(suffix, "utf8");
-  if (target <= 0) return suffix.slice(0, maxBytes);
-  let output = "";
-  let bytes = 0;
-  for (const char of text) {
-    const charBytes = Buffer.byteLength(char, "utf8");
-    if (bytes + charBytes > target) break;
-    output += char;
-    bytes += charBytes;
-  }
-  return output + suffix;
 }
 
 function previewToolResult(content: unknown): string {
