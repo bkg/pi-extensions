@@ -466,6 +466,16 @@ export class RunRegistry {
 		this.stopTickerIfIdle();
 	}
 
+	abort(id: string, now?: number): void {
+		const activity = this.runs.get(id);
+		if (!activity || !this.isLive(activity)) return;
+		activity.abort(now);
+		this.invalidators.delete(id);
+		this.trimRetention();
+		this.notify();
+		this.stopTickerIfIdle();
+	}
+
 	attachInvalidator(id: string, fn: () => void): void {
 		const run = this.runs.get(id);
 		if (!run || !this.isLive(run)) return;
@@ -485,4 +495,20 @@ export class RunRegistry {
 		this.invalidators.clear();
 		this.listeners.clear();
 	}
+}
+
+export function abortPendingOnSignal(
+	runs: RunRegistry,
+	activities: RunActivity[],
+	signal: AbortSignal | undefined,
+): () => void {
+	if (!signal) return () => {};
+	const abortPending = () => {
+		for (const activity of activities) {
+			if (activity.status === "pending") runs.abort(activity.id);
+		}
+	};
+	if (signal.aborted) abortPending();
+	else signal.addEventListener("abort", abortPending, { once: true });
+	return () => signal.removeEventListener("abort", abortPending);
 }

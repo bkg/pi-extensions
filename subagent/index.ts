@@ -32,7 +32,7 @@ import {
 import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { type AgentConfig, type AgentScope, discoverAgents } from "./agents.ts";
-import { JsonLineBuffer, parseChildLine, RunRegistry, type RunActivity, type ChildStatus, type UsageStats } from "./run-activity.ts";
+import { abortPendingOnSignal, JsonLineBuffer, parseChildLine, RunRegistry, type RunActivity, type ChildStatus, type UsageStats } from "./run-activity.ts";
 import { registerAgentDrawer } from "./run-drawer.ts";
 import { formatActivity, formatToolCall, formatUsageStats } from "./run-format.ts";
 
@@ -464,18 +464,6 @@ async function runSingleAgent(
 		}
 		throw error;
 	} finally {
-		if (
-			currentResult &&
-			activity.status !== "completed" &&
-			activity.status !== "failed" &&
-			activity.status !== "aborted"
-		) {
-			currentResult.status = "failed";
-			currentResult.errorMessage ??= "Subagent failed before completion";
-			finishActivity("failed", currentResult.errorMessage);
-			snapshotResult();
-			currentResult.status = "failed";
-		}
 		if (tmpPromptPath) {
 			try {
 				fs.unlinkSync(tmpPromptPath);
@@ -751,27 +739,33 @@ export default function (pi: ExtensionAPI) {
 						status: "pending",
 					}),
 				);
-				const results = await mapWithConcurrencyLimit(params.tasks, MAX_CONCURRENCY, async (t, index) => {
-					const result = await runSingleAgent(
-						runs,
-						dispatchDefaults,
-						resolvedTasks[index],
-						parallelRuns[index],
-						t.task,
-						signal,
-						// Per-task update callback
-						(partial) => {
-							if (partial.details?.results[0]) {
-								allResults[index] = partial.details.results[0];
-								emitParallelUpdate();
-							}
-						},
-						makeDetails("parallel"),
-					);
-					allResults[index] = result;
-					emitParallelUpdate();
-					return result;
-				});
+				const stopAbortWatch = abortPendingOnSignal(runs, parallelRuns, signal);
+				let results: SingleResult[];
+				try {
+					results = await mapWithConcurrencyLimit(params.tasks, MAX_CONCURRENCY, async (t, index) => {
+						const result = await runSingleAgent(
+							runs,
+							dispatchDefaults,
+							resolvedTasks[index],
+							parallelRuns[index],
+							t.task,
+							signal,
+							// Per-task update callback
+							(partial) => {
+								if (partial.details?.results[0]) {
+									allResults[index] = partial.details.results[0];
+									emitParallelUpdate();
+								}
+							},
+							makeDetails("parallel"),
+						);
+						allResults[index] = result;
+						emitParallelUpdate();
+						return result;
+					});
+				} finally {
+					stopAbortWatch();
+				}
 
 				const successCount = results.filter((r) => !isFailedResult(r)).length;
 				const summaries = results.map((r) => {

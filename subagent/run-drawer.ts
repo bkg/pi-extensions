@@ -191,6 +191,7 @@ export function capTranscriptBlocks(blocks: TranscriptBlock[]): TranscriptBlock[
 		if (
 			block.kind === "task" ||
 			block.kind === "text" ||
+			block.kind === "thinking" ||
 			block.kind === "toolResult" ||
 			block.kind === "notice"
 		) {
@@ -269,7 +270,7 @@ export class AgentDrawer implements Component {
 		if (!run || !isLive(run)) return;
 		if (this.abortArm?.runId === run.id) {
 			this.clearAbortArm();
-			run.abort();
+			this.options.runs.abort(run.id);
 			this.options.requestRender();
 			return;
 		}

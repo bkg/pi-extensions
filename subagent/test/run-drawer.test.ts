@@ -150,6 +150,11 @@ test("capTranscriptBlocks keeps the last 500 blocks, flags the cut, and caps blo
 	const text = (huge[0] as { text: string }).text;
 	assert.equal(Buffer.byteLength(text, "utf8") <= 8192, true);
 	assert.match(text, /truncated/);
+
+	const thinking = capTranscriptBlocks([{ kind: "thinking", text: "y".repeat(9000) }]);
+	const thinkingText = (thinking[0] as { text: string }).text;
+	assert.equal(Buffer.byteLength(thinkingText, "utf8") <= 8192, true);
+	assert.match(thinkingText, /truncated/);
 });
 
 const fakeTheme = { fg: (_c: string, t: string) => t, bold: (t: string) => t } as Theme;

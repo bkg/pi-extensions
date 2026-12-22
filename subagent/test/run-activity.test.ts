@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+	abortPendingOnSignal,
 	JsonLineBuffer,
 	MAX_RETAINED_RUNS,
 	parseChildLine,
@@ -193,6 +194,50 @@ test("registry keeps concurrent tool calls separate", () => {
 		runs.forTool("tc2").map((r) => r.id),
 		["tc2:single"],
 	);
+	runs.dispose();
+});
+
+test("registry abort finalizes live run, notifies, clears invalidator, and stops ticker", (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	const runs = new RunRegistry();
+	let notifications = 0;
+	let invalidations = 0;
+	runs.addListener(() => notifications++);
+	const run = runs.create({ id: "a", toolCallId: "tc", agent: "scout", task: "x" }, 0);
+	runs.attachInvalidator(run.id, () => invalidations++);
+	assert.equal(notifications, 1);
+	runs.abort(run.id, 1_000);
+	assert.equal(run.controller.signal.aborted, true);
+	assert.equal(run.status, "aborted");
+	assert.equal(run.finishedAt, 1_000);
+	assert.equal(notifications, 2);
+	t.mock.timers.tick(TICK_MS * 2);
+	assert.equal(invalidations, 0);
+	assert.equal(notifications, 2);
+	runs.dispose();
+});
+
+test("abortPendingOnSignal aborts only pending runs and detaches on cleanup", () => {
+	const runs = new RunRegistry();
+	const pending1 = runs.create({ id: "p1", toolCallId: "tc", agent: "scout", task: "a", status: "pending" }, 0);
+	const pending2 = runs.create({ id: "p2", toolCallId: "tc", agent: "scout", task: "b", status: "pending" }, 1);
+	const running = runs.create({ id: "r1", toolCallId: "tc", agent: "scout", task: "c" }, 2);
+	const controller = new AbortController();
+	const stop = abortPendingOnSignal(runs, [pending1, pending2, running], controller.signal);
+	controller.abort();
+	assert.equal(pending1.status, "aborted");
+	assert.ok(pending1.finishedAt !== undefined);
+	assert.equal(pending2.status, "aborted");
+	assert.equal(running.status, "running");
+	assert.equal(running.controller.signal.aborted, false);
+	stop();
+
+	const late = runs.create({ id: "p3", toolCallId: "tc", agent: "scout", task: "d", status: "pending" }, 3);
+	const second = new AbortController();
+	const stopSecond = abortPendingOnSignal(runs, [late], second.signal);
+	stopSecond();
+	second.abort();
+	assert.equal(late.status, "pending");
 	runs.dispose();
 });
 
