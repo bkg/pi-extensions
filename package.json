@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "eslint subagent plan-gate web-search",
-    "lint:fix": "eslint --fix subagent plan-gate web-search",
+    "lint": "eslint subagent web-search",
+    "lint:fix": "eslint --fix subagent web-search",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
