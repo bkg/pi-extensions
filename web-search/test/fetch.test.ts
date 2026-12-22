@@ -27,18 +27,6 @@ function makeStub(responders: Responder[]): { fetchImpl: FetchImpl; calls: Call[
   return { fetchImpl, calls };
 }
 
-function headerValue(init: RequestInit | undefined, name: string): string | null {
-  const headers = init?.headers;
-  if (headers === undefined) return null;
-  const lower = name.toLowerCase();
-  if (headers instanceof Headers) return headers.get(lower);
-  const entries = Array.isArray(headers) ? headers : Object.entries(headers);
-  for (const [key, value] of entries) {
-    if (key.toLowerCase() === lower) return value;
-  }
-  return null;
-}
-
 async function expectMessage(promise: Promise<unknown>, message: string): Promise<void> {
   await assert.rejects(promise, (error: unknown) => {
     assert.ok(error instanceof Error, `expected Error, got ${String(error)}`);

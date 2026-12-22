@@ -1,6 +1,6 @@
 import * as os from "node:os";
-import { formatReadLineRange } from "@earendil-works/pi-coding-agent";
-import type { RunActivity, UsageStats } from "./run-activity.ts";
+import { formatReadLineRange, type ThemeColor } from "@earendil-works/pi-coding-agent";
+import type { RunActivity, UsageStats } from "./activity.ts";
 
 export function formatTokens(count: number): string {
 	if (count < 1000) return count.toString();
@@ -27,7 +27,7 @@ export function formatUsageStats(usage: UsageStats, model?: string): string {
 export function formatToolCall(
 	toolName: string,
 	args: Record<string, unknown>,
-	themeFg: (color: any, text: string) => string,
+	themeFg: (color: ThemeColor, text: string) => string,
 ): string {
 	const shortenPath = (p: string) => {
 		const home = os.homedir();
@@ -98,7 +98,7 @@ export function formatDuration(ms: number): string {
 export function formatActivity(
 	run: RunActivity,
 	now: number,
-	themeFg: (color: any, text: string) => string,
+	themeFg: (color: ThemeColor, text: string) => string,
 ): string {
 	if (run.status === "pending") return "queued";
 	if (run.status !== "running") return formatDuration(run.elapsedMs(now));

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import {
 	abortPendingOnSignal,
 	JsonLineBuffer,
@@ -8,7 +9,7 @@ import {
 	QUIET_WARN_MS,
 	RunRegistry,
 	TICK_MS,
-} from "../run-activity.ts";
+} from "../activity.ts";
 import {
 	assistantMessage,
 	makeActivity,
@@ -22,7 +23,7 @@ import {
 	toolEnd,
 	toolStart,
 	toolUpdate,
-} from "./run-fixtures.ts";
+} from "./fixtures.ts";
 
 test("parseChildLine ignores malformed/non-event lines; JsonLineBuffer carries split lines", () => {
 	assert.equal(parseChildLine("not json"), null);
@@ -120,8 +121,8 @@ test("malformed message_end and unknown/session events are ignored without throw
 	assert.doesNotThrow(() => run.ingest(messageEnd({ role: "assistant" }), 200));
 	assert.equal(run.messages.length, 0);
 	assert.equal(run.usage.turns, 0);
-	assert.doesNotThrow(() => run.ingest({ type: "session", version: 3 } as any, 300));
-	assert.doesNotThrow(() => run.ingest({ type: "mystery" } as any, 300));
+	assert.doesNotThrow(() => run.ingest({ type: "session", version: 3 } as unknown as JsonAgentSessionEvent, 300));
+	assert.doesNotThrow(() => run.ingest({ type: "mystery" } as unknown as JsonAgentSessionEvent, 300));
 	assert.equal(run.eventCount, 0);
 	assert.equal(run.lastEventAt, 100);
 });

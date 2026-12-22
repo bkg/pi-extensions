@@ -1,8 +1,8 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { getMarkdownTheme } from "@earendil-works/pi-coding-agent";
 import { type Component, type KeybindingsManager, Markdown, Text, truncateToWidth } from "@earendil-works/pi-tui";
-import type { RunActivity, RunRegistry } from "./run-activity.ts";
-import { formatActivity, formatDuration, formatToolCall, formatUsageStats } from "./run-format.ts";
+import type { RunActivity, RunRegistry } from "./activity.ts";
+import { formatActivity, formatDuration, formatToolCall, formatUsageStats } from "./format.ts";
 
 export type TranscriptBlock =
 	| { kind: "task"; text: string }
@@ -24,7 +24,7 @@ const MAX_BLOCK_BYTES = 8192;
 const TOOL_RESULT_MAX_LINES = 8;
 const TOOL_RESULT_MAX_BYTES = 1024;
 
-function isRecord(value: unknown): value is Record<string, any> {
+function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

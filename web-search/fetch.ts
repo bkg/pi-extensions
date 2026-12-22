@@ -192,7 +192,5 @@ function parseHeader(body: string): JinaHeader | null {
 }
 
 function countCodePoints(text: string): number {
-  let count = 0;
-  for (const _codePoint of text) count += 1;
-  return count;
+  return [...text].length;
 }

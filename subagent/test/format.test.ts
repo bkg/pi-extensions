@@ -5,7 +5,7 @@ import {
 	formatDuration,
 	formatToolCall,
 	formatUsageStats,
-} from "../run-format.ts";
+} from "../format.ts";
 import {
 	makeActivity,
 	messageEnd,
@@ -14,7 +14,7 @@ import {
 	toolcallStart,
 	toolStart,
 	toolUpdate,
-} from "./run-fixtures.ts";
+} from "./fixtures.ts";
 
 test("formatDuration pins the display rules", () => {
 	assert.equal(formatDuration(0), "0.0s");

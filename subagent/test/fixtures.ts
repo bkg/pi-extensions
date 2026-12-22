@@ -1,5 +1,5 @@
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
-import { RunActivity, type NewRun } from "../run-activity.ts";
+import { RunActivity, type NewRun } from "../activity.ts";
 
 export function makeActivity(overrides: Partial<NewRun> = {}, now = 0): RunActivity {
 	return new RunActivity(

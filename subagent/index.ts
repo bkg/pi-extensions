@@ -32,9 +32,9 @@ import {
 import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { type AgentConfig, type AgentScope, discoverAgents } from "./agents.ts";
-import { abortPendingOnSignal, JsonLineBuffer, parseChildLine, RunRegistry, type RunActivity, type ChildStatus, type UsageStats } from "./run-activity.ts";
-import { registerAgentDrawer } from "./run-drawer.ts";
-import { formatActivity, formatToolCall, formatUsageStats } from "./run-format.ts";
+import { abortPendingOnSignal, JsonLineBuffer, parseChildLine, RunRegistry, type RunActivity, type ChildStatus, type UsageStats } from "./activity.ts";
+import { registerAgentDrawer } from "./drawer.ts";
+import { formatActivity, formatToolCall, formatUsageStats } from "./format.ts";
 
 const MAX_PARALLEL_TASKS = 8;
 const MAX_CONCURRENCY = 4;
@@ -135,7 +135,7 @@ function truncateModelOutput(output: string): string {
 	return body.content ? `${body.content}\n\n${notice}` : notice;
 }
 
-type DisplayItem = { type: "text"; text: string } | { type: "toolCall"; name: string; args: Record<string, any> };
+type DisplayItem = { type: "text"; text: string } | { type: "toolCall"; name: string; args: Record<string, unknown> };
 
 function getDisplayItems(messages: Message[]): DisplayItem[] {
 	const items: DisplayItem[] = [];

@@ -44,7 +44,7 @@ export interface ToolCallDraft {
 	startedAt: number;
 }
 
-function isRecord(value: unknown): value is Record<string, any> {
+function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -56,7 +56,7 @@ function finiteNumber(value: unknown): number {
 	return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function isValidAssistantMessage(message: Record<string, any>): boolean {
+function isValidAssistantMessage(message: Record<string, unknown>): boolean {
 	return Array.isArray(message.content) && isRecord(message.usage);
 }
 
@@ -69,16 +69,37 @@ function isValidMessage(message: unknown, role: unknown): message is Message {
 	return Array.isArray(message.content);
 }
 
+interface RawAssistantEvent {
+	type: string;
+	contentIndex: number;
+	delta: string;
+	content: string;
+	id: string;
+	toolName: string;
+	toolCall: { id: string; name: string; arguments: Record<string, unknown> };
+}
+
+interface RawEvent {
+	type: string;
+	message: Message;
+	assistantMessageEvent: RawAssistantEvent;
+	toolCallId: string;
+	toolName: string;
+	args?: unknown;
+}
+
 function isValidEvent(event: JsonAgentSessionEvent): boolean {
 	if (!isRecord(event) || typeof event.type !== "string") return false;
-	const raw = event as Record<string, any>;
+	const raw = event as unknown as RawEvent;
 	switch (raw.type) {
 		case "message_start":
 			return isRecord(raw.message);
 		case "message_update": {
 			const aev = raw.assistantMessageEvent;
-			if (!isRecord(aev) || typeof aev.type !== "string") return false;
-			switch (aev.type) {
+			if (!isRecord(aev)) return false;
+			const aevType = aev.type;
+			if (typeof aevType !== "string") return false;
+			switch (aevType) {
 				case "start":
 				case "done":
 				case "error":
@@ -217,7 +238,7 @@ export class RunActivity {
 		this.lastEventAt = now;
 		this.eventCount++;
 
-		const raw = event as Record<string, any>;
+		const raw = event as unknown as RawEvent;
 		switch (raw.type) {
 			case "message_update": {
 				const aev = raw.assistantMessageEvent;

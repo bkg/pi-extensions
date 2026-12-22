@@ -1,0 +1,13 @@
+{
+  "name": "pi-extensions",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint subagent plan-gate web-search",
+    "lint:fix": "eslint --fix subagent plan-gate web-search"
+  },
+  "devDependencies": {
+    "eslint": "10.8.1",
+    "typescript-eslint": "8.67.0"
+  }
+}

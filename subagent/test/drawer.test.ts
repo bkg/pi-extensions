@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { KeybindingsManager } from "@earendil-works/pi-tui";
 import {
 	AgentDrawer,
@@ -9,8 +9,8 @@ import {
 	capTranscriptBlocks,
 	filterRuns,
 	registerAgentDrawer,
-} from "../run-drawer.ts";
-import { RunRegistry } from "../run-activity.ts";
+} from "../drawer.ts";
+import { RunRegistry } from "../activity.ts";
 import {
 	assistantMessage,
 	makeActivity,
@@ -18,7 +18,7 @@ import {
 	textDelta,
 	toolcallStart,
 	toolStart,
-} from "./run-fixtures.ts";
+} from "./fixtures.ts";
 
 test("filterRuns orders live first, finished newest-first, and matches agent or id", () => {
 	const runs = new RunRegistry();
@@ -73,8 +73,12 @@ test("buildTranscriptBlocks keeps order, hides thinking, and includes live tool 
 		blocks.map((b) => b.kind),
 		["task", "text", "toolCall", "toolResult", "text"],
 	);
-	assert.equal((blocks.find((b) => b.kind === "toolCall") as any).live, true);
-	assert.equal((blocks.at(-1) as { streaming: boolean }).streaming, true);
+	const toolBlock = blocks.find((b) => b.kind === "toolCall");
+	assert.ok(toolBlock?.kind === "toolCall");
+	assert.equal(toolBlock.live, true);
+	const lastBlock = blocks.at(-1);
+	assert.ok(lastBlock?.kind === "text");
+	assert.equal(lastBlock.streaming, true);
 	assert.ok(!blocks.some((b) => b.kind === "thinking"));
 	assert.ok(buildTranscriptBlocks(run, true, 4_000).some((b) => b.kind === "thinking"));
 	run.finish("completed", undefined, 5_000);
@@ -84,7 +88,8 @@ test("buildTranscriptBlocks keeps order, hides thinking, and includes live tool 
 test("streaming toolcall draft becomes a live toolCall block", () => {
 	const run = makeActivity({}, 0);
 	run.ingest(toolcallStart("c1", "grep"), 1);
-	const block = buildTranscriptBlocks(run, false, 2_000).find((b) => b.kind === "toolCall") as any;
+	const block = buildTranscriptBlocks(run, false, 2_000).find((b) => b.kind === "toolCall");
+	assert.ok(block?.kind === "toolCall");
 	assert.equal(block.toolName, "grep");
 	assert.equal(block.live, true);
 });
@@ -252,13 +257,14 @@ test("esc returns to list when opened from it and closes when opened directly", 
 test("registerAgentDrawer reports no runs without opening the drawer", async () => {
 	let notified: string | undefined;
 	let opened = false;
-	let handler: ((args: string, ctx: any) => Promise<void>) | undefined;
+	type CommandOptions = Parameters<ExtensionAPI["registerCommand"]>[1];
+	let handler: CommandOptions["handler"] | undefined;
 	const pi = {
-		registerCommand: (_name: string, opts: any) => {
+		registerCommand: (_name: string, opts: CommandOptions) => {
 			handler = opts.handler;
 		},
 		registerShortcut: () => {},
-	} as any;
+	} as unknown as ExtensionAPI;
 	const ctx = {
 		mode: "tui",
 		ui: {
@@ -269,10 +275,11 @@ test("registerAgentDrawer reports no runs without opening the drawer", async () 
 				opened = true;
 			},
 		},
-	} as any;
+	} as unknown as ExtensionCommandContext;
 	const runs = new RunRegistry();
 	registerAgentDrawer(pi, runs);
-	await handler!("", ctx);
+	assert.ok(handler);
+	await handler("", ctx);
 	assert.equal(opened, false);
 	assert.match(notified ?? "", /no runs/);
 	runs.dispose();

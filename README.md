@@ -54,4 +54,7 @@ cd web-search && pnpm install         # once
 cd web-search && pnpm test            # unit suite (fixtures, no network)
 cd web-search && pnpm run typecheck
 cd web-search && LIVE=1 pnpm test     # opt-in live tests (network)
+
+# lint all three packages from the repo root
+pnpm lint
 ```
