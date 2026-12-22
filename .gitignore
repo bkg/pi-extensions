@@ -3,3 +3,4 @@ node_modules/
 .superpowers/
 *.log
 .DS_Store
+docs/archive/

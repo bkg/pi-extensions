@@ -20,11 +20,7 @@ export function isFailedStatus(status: ChildStatus): boolean {
   return status === "failed" || status === "aborted";
 }
 
-export function runId(
-  toolCallId: string,
-  mode: RunMode,
-  slot = 0,
-): string {
+export function runId(toolCallId: string, mode: RunMode, slot = 0): string {
   return mode === "single"
     ? `${toolCallId}:single`
     : `${toolCallId}:${mode}:${slot}`;

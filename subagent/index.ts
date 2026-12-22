@@ -1,10 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import {
-  CONFIG_DIR_NAME,
-  getAgentDir,
-} from "@earendil-works/pi-coding-agent";
+import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { type AgentConfig, type AgentScope, discoverAgents } from "./agents.ts";
 import {
   abortPendingOnSignal,
@@ -342,7 +339,9 @@ export default function (pi: ExtensionAPI) {
           stopAbortWatch();
         }
 
-        const successCount = results.filter((r) => !isFailedStatus(r.status)).length;
+        const successCount = results.filter(
+          (r) => !isFailedStatus(r.status),
+        ).length;
         const summaries = results.map((r) => {
           const output = truncateParallelOutput(getResultOutput(r));
           const status =

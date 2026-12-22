@@ -127,8 +127,7 @@ export function formatToolCall(
     default: {
       const argsStr = JSON.stringify(args);
       return (
-        themeFg("accent", toolName) +
-        themeFg("dim", ` ${preview(argsStr, 50)}`)
+        themeFg("accent", toolName) + themeFg("dim", ` ${preview(argsStr, 50)}`)
       );
     }
   }

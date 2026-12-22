@@ -5,11 +5,7 @@ import {
   type FetchImpl,
   type RequestResult,
 } from "./http.ts";
-import {
-  clampInteger,
-  countCodePoints,
-  truncateCodePoints,
-} from "./parse.ts";
+import { clampInteger, countCodePoints, truncateCodePoints } from "./parse.ts";
 import { wrapUntrusted } from "./untrusted.ts";
 import { validateFetchUrl } from "./url-safety.ts";
 

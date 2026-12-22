@@ -1,7 +1,4 @@
 node_modules/
 **/node_modules/
 **/pnpm-lock.yaml
-# Untracked research notes
-HANDOFF-web-tools-alternatives.md
-docs/subagent-package-research.md
-pi-package-research.md
+docs/archive/

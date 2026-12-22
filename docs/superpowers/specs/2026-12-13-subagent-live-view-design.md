@@ -118,19 +118,19 @@ receives the complete event stream and keeps final messages.
 ```
 subagent/
   index.ts              # tool wiring, mode orchestration, existing renderers
-  run-format.ts         # formatTokens/formatUsageStats/formatToolCall/formatDuration/formatActivity
-  run-activity.ts       # child-event parsing, JsonLineBuffer, RunActivity, RunRegistry, limits
-  run-drawer.ts         # /agents command, shortcut, transcript builder, viewport, list/transcript components
-  test/run-activity.test.ts
-  test/run-format.test.ts
-  test/run-drawer.test.ts
+  format.ts         # formatTokens/formatUsageStats/formatToolCall/formatDuration/formatActivity
+  activity.ts       # child-event parsing, JsonLineBuffer, RunActivity, RunRegistry, limits
+  drawer.ts         # /agents command, shortcut, transcript builder, viewport, list/transcript components
+  test/activity.test.ts
+  test/format.test.ts
+  test/drawer.test.ts
 ```
 
 `formatTokens`, `formatUsageStats`, and `formatToolCall` move out of `index.ts`
-into `run-format.ts` because the drawer reuses them. Everything else that exists
+into `format.ts` because the drawer reuses them. Everything else that exists
 today stays where it is; the new modules hold the new feature.
 
-### Live run model (`run-activity.ts`)
+### Live run model (`activity.ts`)
 
 ```ts
 type ChildStatus = "pending" | "running" | "completed" | "failed" | "aborted";
@@ -323,10 +323,10 @@ Task: find how the event parser works
 
 ✎ thinking…
 
-→ read src/run-activity.ts:1-120
-  ↳ import { parseChildEvent } from "./run-activity.ts";
+→ read src/activity.ts:1-120
+  ↳ import { parseChildEvent } from "./activity.ts";
 → grep /message_update/ in src
-  ↳ src/run-activity.ts:88: case "message_update":
+  ↳ src/activity.ts:88: case "message_update":
 The parser currently only feeds message_end, so a long
 stream produces no visible activity▍
 ─────────────────────────────────────────────────────────────
@@ -400,7 +400,7 @@ stay unchanged.
 ### What changes in `index.ts`
 
 - Import `RunRegistry`/`RunActivity`/`ChildStatus`/`UsageStats`/`JsonLineBuffer`/`parseChildLine`
-  from `run-activity.ts` and the format helpers from `run-format.ts`.
+  from `activity.ts` and the format helpers from `format.ts`.
 - Create the registry in the factory; pass it to mode orchestration; register
   `session_shutdown`.
 - Create a pending `RunActivity` per chain step / parallel task / single call;
@@ -417,7 +417,7 @@ stay unchanged.
   existing `currentResult.stderr`.
 - Add the activity suffix to the three header sites (single, chain step,
   parallel task) and register invalidators for live runs in `renderResult`.
-- Register the command and shortcut through `run-drawer.ts` (`registerAgentDrawer(pi, registry)`).
+- Register the command and shortcut through `drawer.ts` (`registerAgentDrawer(pi, registry)`).
 - No details schema change.
 
 ## Edge cases
@@ -451,7 +451,7 @@ stay unchanged.
 
 Unit tests (node:test, no provider needed):
 
-- `run-activity.test.ts`: feed recorded fixtures through `parseChildLine`,
+- `activity.test.ts`: feed recorded fixtures through `parseChildLine`,
   `JsonLineBuffer`, and `RunActivity.ingest`:
   - split JSON lines and flush of a trailing partial line; malformed/unknown
     lines and session headers ignored;
@@ -474,11 +474,11 @@ Unit tests (node:test, no provider needed):
     stop receiving ticks after finish;
   - concurrent tool calls stay separate; retention drops oldest finished runs,
     never live ones, and does not loop when all runs are live.
-- `run-format.test.ts`: duration formatting; activity suffix at 0s, after a
+- `format.test.ts`: duration formatting; activity suffix at 0s, after a
   tool start, while writing, while calling a tool, pending, completed; quiet
   warning at 19s vs 20s; quiet clears when a new event arrives; `toolcall` draft
   state.
-- `run-drawer.test.ts`: pure transcript-block builder — task first, thinking
+- `drawer.test.ts`: pure transcript-block builder — task first, thinking
   collapsed by default, live/current tool deduped with finalized tool call,
   streaming tool-call draft, tool result preview capped at 8 lines / 1 KB bytes,
   non-text `[image]`/`[content]`, error/stderr notices, block cap and omitted
@@ -514,8 +514,8 @@ These are the choices made here; correct any before the plan:
 - Tool result details schema unchanged; live state is memory-only.
 - `RunActivity` is the only live writer; `SingleResult` snapshots messages and
   usage at `message_end` and finish.
-- Format helpers move to `run-format.ts`; new feature code lives in
-  `run-activity.ts` and `run-drawer.ts`.
+- Format helpers move to `format.ts`; new feature code lives in
+  `activity.ts` and `drawer.ts`.
 - `formatActivity` puts duration first (`12s · grep … · 2.0s`); final runs show
   duration only; pending shows `queued`.
 

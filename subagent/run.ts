@@ -178,7 +178,9 @@ function getPiInvocation(args: string[]): { command: string; args: string[] } {
   return { command: "pi", args };
 }
 
-export type OnUpdateCallback = (partial: AgentToolResult<SubagentDetails>) => void;
+export type OnUpdateCallback = (
+  partial: AgentToolResult<SubagentDetails>,
+) => void;
 
 export interface DispatchDefaults {
   model?: string;

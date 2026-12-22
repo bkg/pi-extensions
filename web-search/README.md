@@ -119,13 +119,13 @@ extensions may use.
 Nonce framing is a mitigation, not a guarantee: an agent must still treat the
 enclosed text as data. In particular, there is a known Exa-format limitation:
 
-> **Known Exa separator risk (F5).** Exa returns one text blob whose blocks are
+> **Known Exa separator risk.** Exa returns one text blob whose blocks are
 > separated by `---` lines. A `---` line inside attacker-controlled Highlights
 > text is indistinguishable from a provider separator and can start a forged
 > block. The parser defends by reading `Title:`/`URL:` only from before the
 > first `Highlights:` line in each block, but a forged block can still appear as
 > a result. This is pinned by `test/parse.test.ts` → `parseExaBlocks cannot
-distinguish an injected separator (known F5 limitation)`. It is a known
+distinguish an injected separator (known limitation)`. It is a known
 > limitation, not a guarantee. Everything returned, forged or not, remains
 > inside the untrusted envelope.
 
@@ -134,7 +134,6 @@ distinguish an injected separator (known F5 limitation)`. It is a known
 From the repository root:
 
 ```bash
-cd /home/brian/projects/pi
 pi install ./web-search
 pi list
 ```
@@ -152,13 +151,12 @@ pi remove ./web-search
 ```
 
 If `pi list` recorded an absolute path instead, repeat that absolute path, for
-example `pi remove /home/brian/projects/pi/web-search`. Also remove the
-permission entries described below. No data or cache needs cleaning up.
+example `pi remove /path/to/pi/web-search`. Also remove the permission entries
+described below. No data or cache needs cleaning up.
 
 Development does not require installing:
 
 ```bash
-cd /home/brian/projects/pi
 pi -p --no-extensions -e ./web-search/index.ts \
   "Use web_search for 'Node.js latest LTS' and then web_fetch https://example.com."
 ```
@@ -177,7 +175,7 @@ This README records the recommended entries; it does **not** modify your live
 config. Apply them yourself in
 `~/.pi/agent/extensions/pi-permission-system/config.json`, merging these two
 keys into the existing `"permission"` object (keep your current `"*"`, `path`,
-and `bash` rules):
+`bash`, and `external_directory` rules):
 
 ```json
 {
@@ -212,36 +210,4 @@ LIVE=1 pnpm test # opt-in; requires network
 ```
 
 The default suite uses injected/fixture `fetch` implementations and does not
-touch the network: 97 tests, 93 pass, 4 live tests skipped. `LIVE=1` runs all
-97, including real Exa, forced-Exa-failure Bing, `example.com`, a Cloudflare
-page, and a PDF; it passed 97/97 on 2026-10-27. `pnpm typecheck` runs
-`tsc --noEmit` and exits 0.
-
-The declaration measurement helper is not a test; load it with `-e` and read
-stderr:
-
-```bash
-cd /home/brian/projects/pi
-pi -p --no-extensions -e ./web-search/index.ts -e ./web-search/test/measure.ts "hi" \
-  2>&1 >/dev/null | tail -40
-```
-
-## Acceptance evidence
-
-Each item from the design spec's acceptance checklist, with the evidence
-recorded for this implementation (2026-10-26; review re-run 2026-10-27). The
-spec itself is unchanged.
-
-| Checklist item                                                                         | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Both tools work keyless with no environment variables.                                 | `pi -p --no-extensions -e ./web-search/index.ts "Use web_search … and then web_fetch …"` exited 0 with no API key or env var; JSON-mode output contained `tool_execution_start`/`tool_execution_end` for both `web_search` and `web_fetch`. Live tests `web_search returns real results` and `web_fetch handles a normal page` passed.                                                                                                                         |
-| Search returns raw ranked titles/URLs/snippets, not a synthesized answer.              | Unit test `formatSearchBody formats entries and reports zero results`; live test `web_search returns real results` returned provider `exa` with 5 ordered title/URL/snippet entries. The production search path only calls providers and formats their items; it makes no model call.                                                                                                                                                                          |
-| Exa → Bing fallback works when Exa is forced to fail.                                  | Unit test `runSearch falls back to Bing when Exa fails and when Exa returns zero`; live test `forced Exa failure returns Bing results` passed using the `fetchImpl` injection seam (no production fallback flag).                                                                                                                                                                                                                                              |
-| Fetch handles a normal page, a Cloudflare page, and a PDF via Jina.                    | Live tests `web_fetch handles a normal page` (`https://example.com`) and `web_fetch handles a Cloudflare page and a PDF` (`https://www.cloudflare.com/` and `https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf`) both passed.                                                                                                                                                                                                            |
-| Declarations < 500 chars each and < 1,000 combined; snippets + guidelines < 300 chars. | `test/measure.ts` read from `pi.getAllTools()`: `web_search` 481, `web_fetch` 494, combined 975. Unit tests `tool declarations fit the character budget` and `snippets and guidelines fit the 300 character budget` pass; the latter measures 229 (230 if all four strings are joined with spaces). The helper measures `promptGuidelines` as 97 + 87 = 184 because `ToolInfo` does not expose `promptSnippet`.                                                |
-| `structuredContent` matches `outputSchema` for both tools.                             | Unit test `structuredContent matches the declared outputSchema` walks both returned objects against their declared schemas, including the fetch and search arrays/fields.                                                                                                                                                                                                                                                                                      |
-| No writes, no subprocess, no eval, no dynamic import, no telemetry.                    | A `--no-session` smoke run left the repo root unchanged and added no extension-created file under `~/.pi/agent` (only pi's own session/serving bookkeeping moved). A static search of the production modules (`web-search/*.ts`, excluding the stderr-only measurement helper) found no `child_process`, `eval(`, `new Function`, dynamic `import(`, stdout logging, filesystem write APIs, or telemetry. The extension uses only `fetch` and in-memory state. |
-| URL validation, redirect policy, body caps, and error hygiene have passing unit tests. | `validateFetchUrl rejects bad schemes, credentials, and local or private targets`; `request rejects off-allowlist and over-limit redirects`; `request aborts a body over maxBytes`; `bingSearch propagates the 2 MiB body cap`; `no fetch error message leaks a URL or response body`; `no search error message leaks a query or response body`. All passed.                                                                                                   |
-| 2 MiB pathological input completes quickly (no regex DoS).                             | `parsers stay linear on 2 MiB of '<'` passed in 28.7 ms in the final acceptance run, covering the tag stripper, `extractXmlTag`, and the Exa block parser.                                                                                                                                                                                                                                                                                                     |
-| `pnpm test` and `pnpm typecheck` pass.                                                 | `pnpm test`: 97 tests, 93 pass, 0 fail, 4 skipped (the opt-in live tests). `pnpm typecheck`: `tsc --noEmit` exited 0 with no diagnostics. `LIVE=1 pnpm test`: 97/97 pass.                                                                                                                                                                                                                                                                                      |
-| Permission expectations documented (see Install and rollback).                         | The **Permissions** section above documents the unknown-tool `ask` default, the exact recommended JSON entries (`web_search: allow`, `web_fetch: ask`), that the user applies them, and the rollback step.                                                                                                                                                                                                                                                     |
+touch the network. `LIVE=1 pnpm test` adds the opt-in live provider tests.
