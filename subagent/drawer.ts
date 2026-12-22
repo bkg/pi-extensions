@@ -11,7 +11,12 @@ import {
   Text,
   truncateToWidth,
 } from "@earendil-works/pi-tui";
-import type { RunActivity, RunRegistry } from "./activity.ts";
+import {
+  isFailedStatus,
+  isLiveStatus,
+  type RunActivity,
+  type RunRegistry,
+} from "./activity.ts";
 import {
   formatActivity,
   formatDuration,
@@ -50,10 +55,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isLive(run: RunActivity): boolean {
-  return run.status === "pending" || run.status === "running";
-}
-
 export function filterRuns(
   runs: RunActivity[],
   filter?: string,
@@ -67,8 +68,8 @@ export function filterRuns(
       )
     : [...runs];
   return matched.sort((a, b) => {
-    const aLive = isLive(a);
-    const bLive = isLive(b);
+    const aLive = isLiveStatus(a.status);
+    const bLive = isLiveStatus(b.status);
     if (aLive !== bLive) return aLive ? -1 : 1;
     if (aLive) return b.startedAt - a.startedAt;
     return (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt);
@@ -190,7 +191,7 @@ export function buildTranscriptBlocks(
     }
   }
 
-  const failed = run.status === "failed" || run.status === "aborted";
+  const failed = isFailedStatus(run.status);
   if (failed && run.errorMessage) {
     blocks.push({
       kind: "notice",
@@ -305,7 +306,7 @@ export class AgentDrawer implements Component {
   }
 
   private armAbort(run: RunActivity | undefined): void {
-    if (!run || !isLive(run)) return;
+    if (!run || !isLiveStatus(run.status)) return;
     if (this.abortArm?.runId === run.id) {
       this.clearAbortArm();
       this.options.runs.abort(run.id);
@@ -393,8 +394,8 @@ export class AgentDrawer implements Component {
         ? ["No runs"]
         : visibleRows.map((run, offset) => {
             const selected = start + offset === this.selectedIndex;
-            const live = isLive(run);
-            const failed = run.status === "failed" || run.status === "aborted";
+            const live = isLiveStatus(run.status);
+            const failed = isFailedStatus(run.status);
             const icon = live
               ? theme.fg("warning", "⏳")
               : failed
@@ -651,7 +652,6 @@ export function registerAgentDrawer(pi: ExtensionAPI, runs: RunRegistry): void {
       ctx.ui.notify("subagents: no runs", "info");
       return;
     }
-    // Overlay mount chosen per plan; interactive pre-flight spike deferred to manual verification.
     await ctx.ui.custom<void>(
       (tui, theme, keybindings, done) =>
         new AgentDrawer({

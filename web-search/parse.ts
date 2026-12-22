@@ -210,8 +210,8 @@ export function parseExaBlocks(text: string): SearchItem[] {
 
   // Exa returns one text blob per tool result, so a `---` line inside
   // attacker-controlled highlights is indistinguishable from a provider block
-  // separator and can start a forged block. Known limitation pinned by test F5;
-  // the trust boundary is that Title/URL are only read before `Highlights:`.
+  // separator and can start a forged block. Title/URL are only read before
+  // `Highlights:` in each block.
   for (let i = 0; i <= lines.length; i++) {
     const atEnd = i === lines.length;
     if (!atEnd && lines[i].trim() !== "---") continue;

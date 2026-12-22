@@ -54,9 +54,9 @@ function parseBingItem(block: string): SearchItem | null {
   const url = readDecodedTag(block, "link");
   if (title === "" || url === "" || !isHttpUrl(url)) return null;
 
-  // Strip markup from the raw inner text before decoding entities (R2):
-  // decoding first would turn `&lt;y&gt;` into `<y>`, which stripTags would
-  // then delete. Raw mode unwraps CDATA but leaves entities encoded.
+  // Strip markup from the raw inner text before decoding entities: decoding
+  // first would turn `&lt;y&gt;` into `<y>`, which stripTags would then delete.
+  // Raw mode unwraps CDATA but leaves entities encoded.
   const raw = extractXmlTag(block, "description", 0, false);
   const snippet =
     raw === null

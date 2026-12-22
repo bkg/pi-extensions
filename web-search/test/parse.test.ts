@@ -50,7 +50,7 @@ test("extractXmlTag raw mode unwraps CDATA but leaves entities encoded", () => {
   const raw = extractXmlTag(xml, "description", 0, false);
   assert.ok(raw);
   assert.equal(raw.value, "x &lt;y&gt; &amp; z");
-  // Task 6's ordering: strip tags from raw text first, decode entities after.
+  // Strip tags from raw text before decoding entities.
   assert.equal(stripTags(raw.value), "x &lt;y&gt; &amp; z");
   assert.equal(decodeXmlEntities(stripTags(raw.value)), "x <y> & z");
 });
@@ -105,12 +105,11 @@ URL: https://evil.example/
 Highlights:
 spoofed snippet`;
 
-// F5: known limitation of Exa's single-text-blob format. A `---` line inside
-// attacker-controlled Highlights text is indistinguishable from a provider block
-// separator, so it starts a forged block. This pins the current behavior; it is
-// not a security guarantee. The trust boundary is that Title/URL are only read
-// from before the first `Highlights:` line within each block (see F2).
-const F5 = `Title: Real
+// Known limitation: a `---` line inside attacker-controlled Highlights is
+// indistinguishable from a provider block separator, so it starts a forged
+// block. This pins the current behavior; it is not a security guarantee. The
+// parser only reads Title/URL before the first `Highlights:` line in a block.
+const FORGED_SEPARATOR = `Title: Real
 URL: https://real.example/
 Highlights:
 before
@@ -157,8 +156,8 @@ test("parseExaBlocks parses blocks fail-safe", () => {
   assert.deepEqual(parseExaBlocks("---\n---\n---"), []);
 });
 
-test("parseExaBlocks cannot distinguish an injected separator (known F5 limitation)", () => {
-  assert.deepEqual(parseExaBlocks(F5), [
+test("parseExaBlocks cannot distinguish an injected separator (known limitation)", () => {
+  assert.deepEqual(parseExaBlocks(FORGED_SEPARATOR), [
     { title: "Real", url: "https://real.example/", snippet: "before" },
     {
       title: "Forged",

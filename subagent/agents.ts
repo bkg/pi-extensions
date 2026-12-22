@@ -160,48 +160,23 @@ export function discoverAgents(
   const userDir = path.join(getAgentDir(), "agents");
   const projectAgentsDir = findNearestProjectAgentsDir(cwd);
   const bundledDir = getBundledAgentsDir();
-
-  const userAgents =
-    scope === "project" ? [] : loadAgentsFromDir(userDir, "user");
-  const projectAgents =
-    scope === "user" || !projectAgentsDir
-      ? []
-      : loadAgentsFromDir(projectAgentsDir, "project");
-  // Bundled agents are always offered as fallback defaults, in every scope,
-  // at the lowest precedence: user/project agents of the same name win.
-  const bundledAgents = loadAgentsFromDir(bundledDir, "bundled");
-
   const agentMap = new Map<string, AgentConfig>();
 
-  if (scope === "both") {
-    for (const agent of userAgents) agentMap.set(agent.name, agent);
-    for (const agent of projectAgents) agentMap.set(agent.name, agent);
-  } else if (scope === "user") {
-    for (const agent of userAgents) agentMap.set(agent.name, agent);
-  } else {
-    for (const agent of projectAgents) agentMap.set(agent.name, agent);
+  if (scope !== "project") {
+    for (const agent of loadAgentsFromDir(userDir, "user")) {
+      agentMap.set(agent.name, agent);
+    }
   }
-
-  // Bundled last, skipping names already claimed: user/project agents of the
-  // same name override their bundled counterparts (bundled = lowest precedence).
-  for (const agent of bundledAgents) {
+  if (scope !== "user" && projectAgentsDir) {
+    for (const agent of loadAgentsFromDir(projectAgentsDir, "project")) {
+      agentMap.set(agent.name, agent);
+    }
+  }
+  // Bundled agents are lowest precedence: user/project agents of the same
+  // name override their bundled counterparts.
+  for (const agent of loadAgentsFromDir(bundledDir, "bundled")) {
     if (!agentMap.has(agent.name)) agentMap.set(agent.name, agent);
   }
 
   return { agents: Array.from(agentMap.values()), projectAgentsDir };
-}
-
-export function formatAgentList(
-  agents: AgentConfig[],
-  maxItems: number,
-): { text: string; remaining: number } {
-  if (agents.length === 0) return { text: "none", remaining: 0 };
-  const listed = agents.slice(0, maxItems);
-  const remaining = agents.length - listed.length;
-  return {
-    text: listed
-      .map((a) => `${a.name} (${a.source}): ${a.description}`)
-      .join("; "),
-    remaining,
-  };
 }

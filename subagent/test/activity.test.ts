@@ -131,11 +131,13 @@ test("usage accumulates once per assistant message; only user/assistant/toolResu
   assert.equal(run.usage.input, 200);
 });
 
-test("malformed message_end and unknown/session events are ignored without throwing", () => {
+test("malformed message_end is ignored; unknown typed events still count as activity", () => {
   const run = makeActivity({}, 100);
   assert.doesNotThrow(() => run.ingest(messageEnd({ role: "assistant" }), 200));
   assert.equal(run.messages.length, 0);
   assert.equal(run.usage.turns, 0);
+  assert.equal(run.eventCount, 0);
+  assert.equal(run.lastEventAt, 100);
   assert.doesNotThrow(() =>
     run.ingest(
       { type: "session", version: 3 } as unknown as JsonAgentSessionEvent,
@@ -143,10 +145,10 @@ test("malformed message_end and unknown/session events are ignored without throw
     ),
   );
   assert.doesNotThrow(() =>
-    run.ingest({ type: "mystery" } as unknown as JsonAgentSessionEvent, 300),
+    run.ingest({ type: "mystery" } as unknown as JsonAgentSessionEvent, 400),
   );
-  assert.equal(run.eventCount, 0);
-  assert.equal(run.lastEventAt, 100);
+  assert.equal(run.eventCount, 2);
+  assert.equal(run.lastEventAt, 400);
 });
 
 test("stderr tail carries chunks, keeps last five non-empty lines, and caps line length", () => {

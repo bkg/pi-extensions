@@ -10,6 +10,26 @@ export const STDERR_LINE_MAX_CHARS = 1024;
 export type ChildStatus =
   "pending" | "running" | "completed" | "failed" | "aborted";
 
+export type RunMode = "single" | "parallel" | "chain";
+
+export function isLiveStatus(status: ChildStatus): boolean {
+  return status === "pending" || status === "running";
+}
+
+export function isFailedStatus(status: ChildStatus): boolean {
+  return status === "failed" || status === "aborted";
+}
+
+export function runId(
+  toolCallId: string,
+  mode: RunMode,
+  slot = 0,
+): string {
+  return mode === "single"
+    ? `${toolCallId}:single`
+    : `${toolCallId}:${mode}:${slot}`;
+}
+
 export interface UsageStats {
   input: number;
   output: number;
@@ -18,6 +38,18 @@ export interface UsageStats {
   cost: number;
   contextTokens: number;
   turns: number;
+}
+
+export function emptyUsage(): UsageStats {
+  return {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    cost: 0,
+    contextTokens: 0,
+    turns: 0,
+  };
 }
 
 export interface NewRun {
@@ -50,122 +82,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isFinalStatus(status: ChildStatus): boolean {
-  return status === "completed" || status === "failed" || status === "aborted";
+  return status === "completed" || isFailedStatus(status);
 }
 
 function finiteNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function isValidAssistantMessage(message: Record<string, unknown>): boolean {
-  return Array.isArray(message.content) && isRecord(message.usage);
-}
-
-function isValidMessage(message: unknown, role: unknown): message is Message {
-  if (!isRecord(message)) return false;
-  if (role !== "user" && role !== "assistant" && role !== "toolResult")
+function isAllowedMessage(value: unknown): value is Message {
+  if (!isRecord(value)) return false;
+  if (
+    value.role !== "user" &&
+    value.role !== "assistant" &&
+    value.role !== "toolResult"
+  ) {
     return false;
-  if (message.role !== role) return false;
-  if (role === "assistant") return isValidAssistantMessage(message);
-  if (role === "user")
-    return (
-      typeof message.content === "string" || Array.isArray(message.content)
-    );
-  return Array.isArray(message.content);
-}
-
-interface RawAssistantEvent {
-  type: string;
-  contentIndex: number;
-  delta: string;
-  content: string;
-  id: string;
-  toolName: string;
-  toolCall: { id: string; name: string; arguments: Record<string, unknown> };
-}
-
-interface RawEvent {
-  type: string;
-  message: Message;
-  assistantMessageEvent: RawAssistantEvent;
-  toolCallId: string;
-  toolName: string;
-  args?: unknown;
-}
-
-function isValidEvent(event: JsonAgentSessionEvent): boolean {
-  if (!isRecord(event) || typeof event.type !== "string") return false;
-  const raw = event as unknown as RawEvent;
-  switch (raw.type) {
-    case "message_start":
-      return isRecord(raw.message);
-    case "message_update": {
-      const aev = raw.assistantMessageEvent;
-      if (!isRecord(aev)) return false;
-      const aevType = aev.type;
-      if (typeof aevType !== "string") return false;
-      switch (aevType) {
-        case "start":
-        case "done":
-        case "error":
-          return true;
-        case "text_start":
-        case "thinking_start":
-          return typeof aev.contentIndex === "number";
-        case "text_delta":
-        case "thinking_delta":
-        case "toolcall_delta":
-          return (
-            typeof aev.contentIndex === "number" &&
-            typeof aev.delta === "string"
-          );
-        case "text_end":
-        case "thinking_end":
-          return (
-            typeof aev.contentIndex === "number" &&
-            typeof aev.content === "string"
-          );
-        case "toolcall_start":
-          return (
-            typeof aev.contentIndex === "number" &&
-            typeof aev.id === "string" &&
-            typeof aev.toolName === "string"
-          );
-        case "toolcall_end":
-          return (
-            typeof aev.contentIndex === "number" &&
-            isRecord(aev.toolCall) &&
-            typeof aev.toolCall.id === "string" &&
-            typeof aev.toolCall.name === "string" &&
-            isRecord(aev.toolCall.arguments)
-          );
-        default:
-          return false;
-      }
-    }
-    case "message_end": {
-      const message = raw.message;
-      if (!isRecord(message)) return false;
-      return isValidMessage(message, message.role);
-    }
-    case "tool_execution_start":
-    case "tool_execution_update":
-      return (
-        typeof raw.toolCallId === "string" && typeof raw.toolName === "string"
-      );
-    case "tool_execution_end":
-      return typeof raw.toolCallId === "string";
-    case "agent_start":
-    case "agent_end":
-    case "agent_settled":
-    case "turn_start":
-    case "turn_end":
-    case "auto_retry_start":
-    case "auto_retry_end":
-      return true;
-    default:
-      return false;
   }
+  if (
+    !Array.isArray(value.content) &&
+    !(value.role === "user" && typeof value.content === "string")
+  ) {
+    return false;
+  }
+  return value.role !== "assistant" || isRecord(value.usage);
 }
 
 export function parseChildLine(line: string): JsonAgentSessionEvent | null {
@@ -212,15 +151,7 @@ export class RunActivity {
   draft = new Map<number, { kind: "text" | "thinking"; text: string }>();
   toolDrafts = new Map<number, ToolCallDraft>();
   messages: Message[] = [];
-  usage: UsageStats = {
-    input: 0,
-    output: 0,
-    cacheRead: 0,
-    cacheWrite: 0,
-    cost: 0,
-    contextTokens: 0,
-    turns: 0,
-  };
+  usage: UsageStats = emptyUsage();
   stderrTail: string[] = [];
   model?: string;
   stopReason?: string;
@@ -247,97 +178,22 @@ export class RunActivity {
   }
 
   ingest(event: JsonAgentSessionEvent, now = Date.now()): void {
-    if (!isValidEvent(event)) return;
-    this.lastEventAt = now;
-    this.eventCount++;
+    if (!isRecord(event) || typeof event.type !== "string") return;
 
-    const raw = event as unknown as RawEvent;
-    switch (raw.type) {
+    switch (event.type) {
+      case "message_start":
+        if (!isRecord((event as { message?: unknown }).message)) return;
+        break;
       case "message_update": {
-        const aev = raw.assistantMessageEvent;
-        const index = aev.contentIndex as number;
-        switch (aev.type) {
-          case "text_start":
-            this.draft.set(index, { kind: "text", text: "" });
-            break;
-          case "thinking_start":
-            this.draft.set(index, { kind: "thinking", text: "" });
-            break;
-          case "text_delta": {
-            const current = this.draft.get(index);
-            const base = current?.kind === "text" ? current.text : "";
-            this.draft.set(index, { kind: "text", text: base + aev.delta });
-            break;
-          }
-          case "thinking_delta": {
-            const current = this.draft.get(index);
-            const base = current?.kind === "thinking" ? current.text : "";
-            this.draft.set(index, { kind: "thinking", text: base + aev.delta });
-            break;
-          }
-          case "text_end":
-            this.draft.set(index, { kind: "text", text: aev.content });
-            break;
-          case "thinking_end":
-            this.draft.set(index, { kind: "thinking", text: aev.content });
-            break;
-          case "toolcall_start":
-            this.toolDrafts.set(index, {
-              contentIndex: index,
-              toolCallId: aev.id,
-              toolName: aev.toolName,
-              argsText: "",
-              startedAt: now,
-            });
-            break;
-          case "toolcall_delta": {
-            const existing = this.toolDrafts.get(index);
-            if (existing) existing.argsText += aev.delta;
-            break;
-          }
-          case "toolcall_end": {
-            const existing = this.toolDrafts.get(index);
-            const toolCall = aev.toolCall;
-            this.toolDrafts.set(index, {
-              contentIndex: index,
-              toolCallId: toolCall.id,
-              toolName: toolCall.name,
-              argsText: existing?.argsText ?? "",
-              args: toolCall.arguments,
-              startedAt: existing?.startedAt ?? now,
-            });
-            break;
-          }
-          default:
-            break;
-        }
-        break;
-      }
-      case "tool_execution_start": {
-        const tool: CurrentTool = {
-          toolCallId: raw.toolCallId,
-          toolName: raw.toolName,
-          args: isRecord(raw.args) ? raw.args : {},
-          startedAt: now,
-        };
-        this.activeTools.delete(tool.toolCallId);
-        this.activeTools.set(tool.toolCallId, tool);
-        this.currentTool = tool;
-        break;
-      }
-      case "tool_execution_update":
-        break;
-      case "tool_execution_end": {
-        const toolCallId = raw.toolCallId as string;
-        this.activeTools.delete(toolCallId);
-        if (this.currentTool?.toolCallId === toolCallId) {
-          const remaining = Array.from(this.activeTools.values());
-          this.currentTool = remaining.at(-1);
-        }
+        const aev = (event as { assistantMessageEvent?: unknown })
+          .assistantMessageEvent;
+        if (!isRecord(aev) || typeof aev.type !== "string") return;
+        if (!this.applyAssistantEvent(aev, now)) return;
         break;
       }
       case "message_end": {
-        const message = raw.message as Message;
+        const message = (event as { message?: unknown }).message;
+        if (!isAllowedMessage(message)) return;
         if (message.role === "assistant") {
           this.draft.clear();
           this.toolDrafts.clear();
@@ -359,8 +215,137 @@ export class RunActivity {
         }
         break;
       }
+      case "tool_execution_start": {
+        const raw = event as unknown as Record<string, unknown>;
+        if (
+          typeof raw.toolCallId !== "string" ||
+          typeof raw.toolName !== "string"
+        )
+          return;
+        const tool: CurrentTool = {
+          toolCallId: raw.toolCallId,
+          toolName: raw.toolName,
+          args: isRecord(raw.args) ? raw.args : {},
+          startedAt: now,
+        };
+        this.activeTools.delete(tool.toolCallId);
+        this.activeTools.set(tool.toolCallId, tool);
+        this.currentTool = tool;
+        break;
+      }
+      case "tool_execution_update": {
+        const raw = event as unknown as Record<string, unknown>;
+        if (
+          typeof raw.toolCallId !== "string" ||
+          typeof raw.toolName !== "string"
+        )
+          return;
+        break;
+      }
+      case "tool_execution_end": {
+        const raw = event as unknown as Record<string, unknown>;
+        if (typeof raw.toolCallId !== "string") return;
+        const toolCallId = raw.toolCallId;
+        this.activeTools.delete(toolCallId);
+        if (this.currentTool?.toolCallId === toolCallId) {
+          const remaining = Array.from(this.activeTools.values());
+          this.currentTool = remaining.at(-1);
+        }
+        break;
+      }
       default:
         break;
+    }
+
+    this.lastEventAt = now;
+    this.eventCount++;
+  }
+
+  private applyAssistantEvent(
+    aev: Record<string, unknown>,
+    now: number,
+  ): boolean {
+    const index = aev.contentIndex;
+    const delta = aev.delta;
+    const content = aev.content;
+    switch (aev.type) {
+      case "start":
+      case "done":
+      case "error":
+        return true;
+      case "text_start":
+      case "thinking_start":
+        if (typeof index !== "number") return false;
+        this.draft.set(index, {
+          kind: aev.type === "text_start" ? "text" : "thinking",
+          text: "",
+        });
+        return true;
+      case "text_delta":
+      case "thinking_delta": {
+        if (typeof index !== "number" || typeof delta !== "string")
+          return false;
+        const kind: "text" | "thinking" =
+          aev.type === "text_delta" ? "text" : "thinking";
+        const current = this.draft.get(index);
+        const base = current?.kind === kind ? current.text : "";
+        this.draft.set(index, { kind, text: base + delta });
+        return true;
+      }
+      case "toolcall_delta": {
+        if (typeof index !== "number" || typeof delta !== "string")
+          return false;
+        const existing = this.toolDrafts.get(index);
+        if (existing) existing.argsText += delta;
+        return true;
+      }
+      case "text_end":
+      case "thinking_end":
+        if (typeof index !== "number" || typeof content !== "string")
+          return false;
+        this.draft.set(index, {
+          kind: aev.type === "text_end" ? "text" : "thinking",
+          text: content,
+        });
+        return true;
+      case "toolcall_start":
+        if (
+          typeof index !== "number" ||
+          typeof aev.id !== "string" ||
+          typeof aev.toolName !== "string"
+        )
+          return false;
+        this.toolDrafts.set(index, {
+          contentIndex: index,
+          toolCallId: aev.id,
+          toolName: aev.toolName,
+          argsText: "",
+          startedAt: now,
+        });
+        return true;
+      case "toolcall_end": {
+        const toolCall = aev.toolCall;
+        if (
+          typeof index !== "number" ||
+          !isRecord(toolCall) ||
+          typeof toolCall.id !== "string" ||
+          typeof toolCall.name !== "string" ||
+          !isRecord(toolCall.arguments)
+        )
+          return false;
+        const existing = this.toolDrafts.get(index);
+        this.toolDrafts.set(index, {
+          contentIndex: index,
+          toolCallId: toolCall.id,
+          toolName: toolCall.name,
+          argsText: existing?.argsText ?? "",
+          args: toolCall.arguments,
+          startedAt: existing?.startedAt ?? now,
+        });
+        return true;
+      }
+      default:
+        return true;
     }
   }
 
@@ -419,10 +404,6 @@ export class RunRegistry {
   private listeners = new Set<() => void>();
   private ticker: ReturnType<typeof setInterval> | undefined;
 
-  private isLive(run: RunActivity): boolean {
-    return run.status === "pending" || run.status === "running";
-  }
-
   private notify(): void {
     for (const listener of [...this.listeners]) listener();
   }
@@ -454,7 +435,7 @@ export class RunRegistry {
     while (this.runs.size > MAX_RETAINED_RUNS) {
       let oldestFinished: RunActivity | undefined;
       for (const run of this.runs.values()) {
-        if (!this.isLive(run)) {
+        if (!isLiveStatus(run.status)) {
           oldestFinished = run;
           break;
         }
@@ -489,7 +470,7 @@ export class RunRegistry {
   }
 
   active(): RunActivity[] {
-    return this.list().filter((run) => this.isLive(run));
+    return this.list().filter((run) => isLiveStatus(run.status));
   }
 
   finish(
@@ -509,7 +490,7 @@ export class RunRegistry {
 
   abort(id: string, now?: number): void {
     const activity = this.runs.get(id);
-    if (!activity || !this.isLive(activity)) return;
+    if (!activity || !isLiveStatus(activity.status)) return;
     activity.abort(now);
     this.invalidators.delete(id);
     this.trimRetention();
@@ -519,7 +500,7 @@ export class RunRegistry {
 
   attachInvalidator(id: string, fn: () => void): void {
     const run = this.runs.get(id);
-    if (!run || !this.isLive(run)) return;
+    if (!run || !isLiveStatus(run.status)) return;
     this.invalidators.set(id, fn);
   }
 
