@@ -1,7 +1,17 @@
 {
   "name": "subagent",
+  "description": "Pi extension for delegating tasks to isolated subagent processes",
   "private": true,
+  "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bkg/pi-extensions.git",
+    "directory": "subagent"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "pi": {
     "extensions": [
       "./index.ts"

@@ -114,6 +114,9 @@ Then just ask: “use the subagent tool to delegate … to the worker”.
 
 ## Testing
 
+Install dependencies once from the repository root (`pnpm bootstrap`), then from
+this directory:
+
 ```bash
 pnpm test             # unit suite (agent discovery, bundling, precedence)
 pnpm run typecheck    # tsc --noEmit

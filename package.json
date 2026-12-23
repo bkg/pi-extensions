@@ -1,13 +1,23 @@
 {
   "name": "pi-extensions",
+  "description": "Two pi extensions: subagent task delegation and keyless web search/fetch",
   "private": true,
+  "license": "MIT",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bkg/pi-extensions.git"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "scripts": {
     "lint": "eslint subagent web-search",
     "lint:fix": "eslint --fix subagent web-search",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm --dir subagent run typecheck && pnpm --dir web-search run typecheck",
+    "bootstrap": "pnpm install --frozen-lockfile && pnpm --dir subagent install --frozen-lockfile && pnpm --dir web-search install --frozen-lockfile",
     "test": "pnpm --dir subagent test && pnpm --dir web-search test",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
   },

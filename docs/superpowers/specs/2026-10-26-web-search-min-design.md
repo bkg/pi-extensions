@@ -1,19 +1,17 @@
 # Minimal Keyless Web Search — Design
 
 Date: 2026-10-26
-Status: Proposed
+Status: Implemented
 Location: `web-search/`
 
 ## Intent
 
-Close the "no web search tool" gap identified in
-`docs/archive/pi-package-research.md` with a
+Close the "no web search tool" gap with a
 small, auditable pi extension: two tools, keyless, low token overhead, no HTML
 parsing in-process, no subprocesses, no credentials, and no writes.
 
 The immediate trigger was `pi-web-access` 0.44.0 charging ~2.75k tokens of tool
-definitions on every request. The alternatives surveyed in
-`docs/archive/HANDOFF-web-tools-alternatives.md` either needed API keys, pinned old pi APIs,
+definitions on every request. Surveyed alternatives either needed API keys, pinned old pi APIs,
 or carried a much larger trust surface. A static audit of the closest lean
 candidate, `@bytetrue/pi-web-search@0.6.1`, found no malware but confirmed a
 CPU DoS from quadratic HTML regexes (measured: 20 KB of `<` takes ~1.1 s; 200 KB

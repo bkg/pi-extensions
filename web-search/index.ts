@@ -1,8 +1,8 @@
-import { Type } from "@earendil-works/pi-ai";
 import type {
   ExtensionAPI,
   ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import { runFetch, type FetchData } from "./fetch.ts";
 import { runSearch, type SearchData } from "./search.ts";
 

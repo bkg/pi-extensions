@@ -5,8 +5,8 @@ A small, keyless pi extension with two tools:
 - `web_search` — public web search (Exa MCP free, Bing RSS fallback).
 - `web_fetch` — read a URL as clean markdown through Jina Reader.
 
-No API keys, no environment variables, no bundled runtime dependencies beyond
-pi's host packages, and no build step. Its direct requests go only to the three
+No API keys, no environment variables, no runtime dependencies beyond pi's host
+packages and `typebox` (for tool schemas), and no build step. Its direct requests go only to the three
 provider hosts listed below; it writes no files and runs no subprocesses.
 
 ## What the tools do
@@ -201,9 +201,10 @@ package with `pi remove <the exact source string from pi list>`.
 
 ## Tests
 
+Install dependencies once from the repository root (`pnpm bootstrap`), then:
+
 ```bash
 cd web-search
-pnpm install     # once
 pnpm test
 pnpm typecheck
 LIVE=1 pnpm test # opt-in; requires network
