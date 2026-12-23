@@ -17,7 +17,6 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm --dir subagent run typecheck && pnpm --dir web-search run typecheck",
-    "bootstrap": "pnpm install --frozen-lockfile && pnpm --dir subagent install --frozen-lockfile && pnpm --dir web-search install --frozen-lockfile",
     "test": "pnpm --dir subagent test && pnpm --dir web-search test",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
   },

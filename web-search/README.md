@@ -201,7 +201,8 @@ package with `pi remove <the exact source string from pi list>`.
 
 ## Tests
 
-Install dependencies once from the repository root (`pnpm bootstrap`), then:
+Install dependencies once from the repository root (`pnpm install
+--frozen-lockfile`), then:
 
 ```bash
 cd web-search

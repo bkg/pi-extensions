@@ -16,5 +16,5 @@ jobs:
         with:
           node-version: 22.19.0
           cache: pnpm
-      - run: pnpm bootstrap
+      - run: pnpm install --frozen-lockfile
       - run: pnpm check

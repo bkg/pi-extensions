@@ -1,5 +1,6 @@
-minimumReleaseAgeExclude:
-  - "@earendil-works/*"
+packages:
+  - subagent
+  - web-search
 allowBuilds:
   "@google/genai": false
   esbuild: false

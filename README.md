@@ -21,7 +21,7 @@ Both extensions are local packages; they are not published to npm.
 ```bash
 git clone https://github.com/bkg/pi-extensions.git
 cd pi-extensions
-pnpm bootstrap       # installs root and both packages with frozen lockfiles
+pnpm install --frozen-lockfile
 pi install ./subagent
 pi install ./web-search
 ```
@@ -44,7 +44,7 @@ installing, run `pi --extension ./subagent` or
 
 ## Checks
 
-From the repository root, after `pnpm bootstrap`:
+From the repository root, after `pnpm install --frozen-lockfile`:
 
 ```bash
 pnpm lint
@@ -60,7 +60,7 @@ Opt-in live network tests for `web-search`:
 LIVE=1 pnpm --dir web-search test
 ```
 
-CI runs `pnpm bootstrap` and `pnpm check` on Node 22.19.0
+CI runs `pnpm install --frozen-lockfile` and `pnpm check` on Node 22.19.0
 (`.github/workflows/ci.yml`). Package-specific commands are in each package
 README.
 
