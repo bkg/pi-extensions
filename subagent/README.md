@@ -60,6 +60,27 @@ skip the dialog.
 | `worker`   | all                        | autonomous implementation and file changes     |
 | `reviewer` | read, grep, find, ls, bash | read-only quality/security review              |
 
+## Permissions (pi-permission-system)
+
+When [`@gotgenes/pi-permission-system`](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system)
+is installed globally, each child `pi` process loads it normally and enforces
+your policy on its own tool calls. The dispatcher passes
+`PI_SUBAGENT_PARENT_SESSION=<parent session id>` to every child, so an `ask`
+decision is forwarded to the dispatching session's UI while the child waits.
+Nested subagents preserve the inherited marker and keep forwarding to the root
+session. A headless parent cannot answer forwarded asks, so those calls are
+denied unless auto-approve covers forwarded asks.
+
+Per-agent `permission:` frontmatter is supported: the child's appended system
+prompt starts with `<active_agent name="<agent>"></active_agent>`, letting the
+permission system resolve agent-scoped rules and label forwarded prompts with
+the requesting agent.
+
+The permission extension must load in the child too. Install it globally rather
+than passing it only with `--extension` to the dispatcher, because child
+processes do not inherit `--extension` flags. The dispatcher's own `subagent`
+tool call is governed by the same policy.
+
 ## Shared-working-tree limitation
 
 All agents run on the **host working tree**: they are not sandboxed, and a

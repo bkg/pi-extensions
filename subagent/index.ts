@@ -81,6 +81,7 @@ export default function (pi: ExtensionAPI) {
       const dispatchDefaults: DispatchDefaults = {
         model: ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined,
         thinkingLevel: ctx.thinkingLevel,
+        parentSessionId: ctx.sessionManager.getSessionId(),
       };
       const discovery = discoverAgents(ctx.cwd, agentScope);
       const agents = discovery.agents;

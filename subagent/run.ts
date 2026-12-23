@@ -28,6 +28,34 @@ import { truncateUtf8Bytes } from "./format.ts";
 
 const PER_TASK_OUTPUT_CAP = 50 * 1024;
 const TRUNCATION_NOTICE_RESERVE = 256;
+const PERMISSION_PARENT_SESSION_ENV = "PI_SUBAGENT_PARENT_SESSION";
+
+/**
+ * Environment for a child process. Names this session as the permission
+ * forwarding target for pi-permission-system unless a parent session is
+ * already named (a nested subagent keeps targeting the root session).
+ */
+export function buildChildEnv(
+  baseEnv: NodeJS.ProcessEnv,
+  parentSessionId: string | undefined,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  if (!env[PERMISSION_PARENT_SESSION_ENV]?.trim() && parentSessionId?.trim()) {
+    env[PERMISSION_PARENT_SESSION_ENV] = parentSessionId;
+  }
+  return env;
+}
+
+/**
+ * Prepend the active-agent tag pi-permission-system reads to resolve per-agent
+ * permission frontmatter and label forwarded prompts.
+ */
+export function buildAgentSystemPrompt(
+  agentName: string,
+  systemPrompt: string,
+): string {
+  return `<active_agent name="${agentName}"></active_agent>\n\n${systemPrompt}`;
+}
 
 export interface SingleResult {
   agent: string;
@@ -185,6 +213,7 @@ export type OnUpdateCallback = (
 export interface DispatchDefaults {
   model?: string;
   thinkingLevel?: ThinkingLevel;
+  parentSessionId?: string;
 }
 
 interface ProcessOutcome {
@@ -340,7 +369,10 @@ export async function runSingleAgent(
     activity.start();
 
     if (agent.systemPrompt.trim()) {
-      const tmp = await writePromptToTempFile(agent.name, agent.systemPrompt);
+      const tmp = await writePromptToTempFile(
+        agent.name,
+        buildAgentSystemPrompt(agent.name, agent.systemPrompt),
+      );
       tmpPromptDir = tmp.dir;
       tmpPromptPath = tmp.filePath;
       args.push("--append-system-prompt", tmpPromptPath);
@@ -404,6 +436,7 @@ export async function runSingleAgent(
           cwd: effectiveCwd,
           shell: false,
           stdio: ["ignore", "pipe", "pipe"],
+          env: buildChildEnv(process.env, dispatchDefaults.parentSessionId),
         });
       } catch (error) {
         finish({
