@@ -72,14 +72,14 @@ session. A headless parent cannot answer forwarded asks, so those calls are
 denied unless auto-approve covers forwarded asks.
 
 Per-agent `permission:` frontmatter is supported: the child's appended system
-prompt starts with `<active_agent name="<agent>"></active_agent>`, letting the
-permission system resolve agent-scoped rules and label forwarded prompts with
-the requesting agent.
+prompt starts with `<active_agent name="<agent>"></active_agent>`, where `<agent>`
+is the agent file's name without `.md`. Rules are read from
+`~/.pi/agent/agents/<agent>.md` and `<child cwd>/.pi/agents/<agent>.md`; agent
+files found higher up the tree are outside those directories, so their rules
+do not apply. The tag also labels forwarded prompts with the requesting agent.
 
-The permission extension must load in the child too. Install it globally rather
-than passing it only with `--extension` to the dispatcher, because child
-processes do not inherit `--extension` flags. The dispatcher's own `subagent`
-tool call is governed by the same policy.
+The permission extension must load in the child too: install it globally. The
+dispatcher's own `subagent` tool call is governed by the same policy.
 
 ## Shared-working-tree limitation
 

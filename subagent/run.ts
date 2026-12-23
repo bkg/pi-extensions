@@ -368,15 +368,16 @@ export async function runSingleAgent(
 
     activity.start();
 
-    if (agent.systemPrompt.trim()) {
-      const tmp = await writePromptToTempFile(
-        agent.name,
-        buildAgentSystemPrompt(agent.name, agent.systemPrompt),
-      );
-      tmpPromptDir = tmp.dir;
-      tmpPromptPath = tmp.filePath;
-      args.push("--append-system-prompt", tmpPromptPath);
-    }
+    const tmp = await writePromptToTempFile(
+      agent.name,
+      buildAgentSystemPrompt(
+        path.basename(agent.filePath, ".md"),
+        agent.systemPrompt,
+      ),
+    );
+    tmpPromptDir = tmp.dir;
+    tmpPromptPath = tmp.filePath;
+    args.push("--append-system-prompt", tmpPromptPath);
 
     if (combined.aborted) {
       result.status = "aborted";
