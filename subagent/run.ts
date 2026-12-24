@@ -212,8 +212,14 @@ export type OnUpdateCallback = (
 
 export interface DispatchDefaults {
   model?: string;
+  modelOverride?: string;
   thinkingLevel?: ThinkingLevel;
   parentSessionId?: string;
+}
+
+function normalizeModel(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
 }
 
 interface ProcessOutcome {
@@ -331,10 +337,12 @@ export async function runSingleAgent(
     }
 
     const args: string[] = ["--mode", "json", "-p", "--no-session"];
-    const inheritsDispatchConfig = !agent.model;
-    const model = agent.model ?? dispatchDefaults.model;
+    const explicitModel =
+      normalizeModel(dispatchDefaults.modelOverride) ??
+      normalizeModel(agent.model);
+    const model = explicitModel ?? normalizeModel(dispatchDefaults.model);
     if (model) args.push("--model", model);
-    if (inheritsDispatchConfig && dispatchDefaults.thinkingLevel) {
+    if (!explicitModel && dispatchDefaults.thinkingLevel) {
       args.push("--thinking", dispatchDefaults.thinkingLevel);
     }
     if (agent.tools && agent.tools.length > 0)

@@ -7,6 +7,12 @@ const TaskItem = Type.Object({
   cwd: Type.Optional(
     Type.String({ description: "Working directory for the agent process" }),
   ),
+  model: Type.Optional(
+    Type.String({
+      description:
+        "Model override for this task (for example provider/model-id)",
+    }),
+  ),
 });
 
 const ChainItem = Type.Object({
@@ -16,6 +22,12 @@ const ChainItem = Type.Object({
   }),
   cwd: Type.Optional(
     Type.String({ description: "Working directory for the agent process" }),
+  ),
+  model: Type.Optional(
+    Type.String({
+      description:
+        "Model override for this step (for example provider/model-id)",
+    }),
   ),
 });
 
@@ -54,6 +66,12 @@ export const SubagentParams = Type.Object({
   cwd: Type.Optional(
     Type.String({
       description: "Working directory for the agent process (single mode)",
+    }),
+  ),
+  model: Type.Optional(
+    Type.String({
+      description:
+        "Model override for the agent (for example provider/model-id; single mode)",
     }),
   ),
 });

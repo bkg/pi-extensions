@@ -84,11 +84,11 @@ TUI (see [Live view](#live-view)).
 
 The `subagent` tool takes **exactly one** mode per call:
 
-| Mode         | Parameters                           | Behavior                                                        |
-| ------------ | ------------------------------------ | --------------------------------------------------------------- |
-| **single**   | `{ agent, task, cwd? }`              | One agent, one task.                                            |
-| **parallel** | `{ tasks: [{ agent, task, cwd? }] }` | Run several agents concurrently (max 8 tasks, 4 at a time).     |
-| **chain**    | `{ chain: [{ agent, task, cwd? }] }` | Run agents sequentially; `{previous}` becomes the prior output. |
+| Mode         | Parameters                                   | Behavior                                                        |
+| ------------ | -------------------------------------------- | --------------------------------------------------------------- |
+| **single**   | `{ agent, task, cwd?, model? }`              | One agent, one task.                                            |
+| **parallel** | `{ tasks: [{ agent, task, cwd?, model? }] }` | Run several agents concurrently (max 8 tasks, 4 at a time).     |
+| **chain**    | `{ chain: [{ agent, task, cwd?, model? }] }` | Run agents sequentially; `{previous}` becomes the prior output. |
 
 Two optional per-call parameters apply to any mode:
 
@@ -102,17 +102,30 @@ parallel and chain modes, set `cwd` on each task or step. The directory is
 resolved relative to the dispatching session's directory and also changes which
 project agents directory is discovered.
 
+Set `model` on a single call or an individual task/step to override the model
+for that child. The value is passed to `pi --model` as `<provider>/<model-id>`,
+optionally with a `:<thinking>` suffix such as `provider/model-id:high`;
+`pi --list-models` lists available models.
+
 Examples of the tool arguments:
 
 ```json
-{ "agent": "scout", "task": "Find how child output is parsed." }
+{
+  "agent": "scout",
+  "task": "Find how child output is parsed.",
+  "model": "provider/model-id"
+}
 ```
 
 ```json
 {
   "tasks": [
     { "agent": "reviewer", "task": "Review the diff for correctness." },
-    { "agent": "reviewer", "task": "Review the diff for test coverage." }
+    {
+      "agent": "reviewer",
+      "task": "Review the diff for test coverage.",
+      "model": "provider/model-id:high"
+    }
   ]
 }
 ```
@@ -121,7 +134,11 @@ Examples of the tool arguments:
 {
   "chain": [
     { "agent": "scout", "task": "Find the relevant code for the change." },
-    { "agent": "planner", "task": "Plan the change using: {previous}" },
+    {
+      "agent": "planner",
+      "task": "Plan the change using: {previous}",
+      "model": "provider/model-id"
+    },
     { "agent": "worker", "task": "Implement this plan: {previous}" }
   ]
 }
@@ -142,9 +159,11 @@ Mode behavior and errors:
   mode, returns an error listing the available agents. An unknown agent name
   also returns an error listing the available agents. More than 8 parallel tasks
   returns `Too many parallel tasks (N). Max is 8.`
-- With no `model` in the agent file, the child inherits the dispatching
-  session's model and thinking level. Setting `model` overrides the model, and
-  the child uses that model's normal thinking default.
+- Model precedence is per-call/per-item `model` > agent frontmatter `model` >
+  the dispatching session's model. Any explicit model uses that model's normal
+  thinking default (or its `:<thinking>` suffix); the dispatching session's
+  thinking level is inherited only when neither the call/item nor the agent sets
+  a model. Blank or whitespace-only model values are ignored.
 
 The files in [`prompts/`](prompts/) are reference examples of chain dispatches.
 pi does not load them as slash commands or prompt templates from this package.
@@ -160,10 +179,10 @@ Four agents ship with the extension in [`agents/`](agents/):
 | `worker`   | unrestricted (child defaults) | autonomous implementation and file changes     |
 | `reviewer` | read, grep, find, ls, bash    | read-only quality/security review              |
 
-Their frontmatter has **no `model:` line**, so every child inherits the
-dispatching session's model and thinking level. A `tools:` line becomes the
-child's `--tools` allowlist; `worker` has no `tools:` line and uses the child's
-normal default tool selection.
+Their frontmatter has **no `model:` line**, so unless a single call or task/step
+sets `model`, every child inherits the dispatching session's model and thinking
+level. A `tools:` line becomes the child's `--tools` allowlist; `worker` has no
+`tools:` line and uses the child's normal default tool selection.
 
 Bundled agents are **lowest precedence**: a user or project agent with the same
 `name` overrides its bundled counterpart.
@@ -185,12 +204,12 @@ When two agents share a `name`, precedence is **project > user > bundled**.
 Project agents load only when `agentScope` includes `"project"` (see
 [Agent scopes](#agent-scopes-and-project-trust)).
 
-| Frontmatter field | Required | Value / behavior                                                                                                                                                                                |
-| ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`            | yes      | String name used in `agent` fields and for override precedence.                                                                                                                                 |
-| `description`     | yes      | String describing what the agent is for.                                                                                                                                                        |
-| `tools`           | no       | Comma-separated string (`tools: read, grep, find, ls`) or YAML list (`tools: [read, grep]`). Passed to the child as `--tools`. Omit to use the child's normal tool selection.                   |
-| `model`           | no       | Model argument passed to the child's `--model` (for example `provider/model-id`). Omit to inherit the dispatching model and thinking level. Set it to use that model's normal thinking default. |
+| Frontmatter field | Required | Value / behavior                                                                                                                                                                                                                                                             |
+| ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`            | yes      | String name used in `agent` fields and for override precedence.                                                                                                                                                                                                              |
+| `description`     | yes      | String describing what the agent is for.                                                                                                                                                                                                                                     |
+| `tools`           | no       | Comma-separated string (`tools: read, grep, find, ls`) or YAML list (`tools: [read, grep]`). Passed to the child as `--tools`. Omit to use the child's normal tool selection.                                                                                                |
+| `model`           | no       | Model argument passed to the child's `--model` (for example `provider/model-id`, optionally with `:<thinking>`). Overridden by a per-call or per-item `model`. Omit to inherit the dispatching model and thinking level. Set it to use that model's normal thinking default. |
 
 Agent files that do not have string `name` and `description` fields are
 ignored. Other frontmatter fields are ignored by this extension; the

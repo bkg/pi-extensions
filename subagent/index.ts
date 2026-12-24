@@ -83,6 +83,10 @@ export default function (pi: ExtensionAPI) {
         thinkingLevel: ctx.thinkingLevel,
         parentSessionId: ctx.sessionManager.getSessionId(),
       };
+      const defaultsFor = (model: string | undefined): DispatchDefaults => ({
+        ...dispatchDefaults,
+        modelOverride: model,
+      });
       const discovery = discoverAgents(ctx.cwd, agentScope);
       const agents = discovery.agents;
       const confirmProjectAgents = params.confirmProjectAgents ?? true;
@@ -210,7 +214,7 @@ export default function (pi: ExtensionAPI) {
           });
           const result = await runSingleAgent(
             runs,
-            dispatchDefaults,
+            defaultsFor(step.model),
             resolvedChain[i],
             activity,
             taskWithContext,
@@ -318,7 +322,7 @@ export default function (pi: ExtensionAPI) {
             async (t, index) => {
               const result = await runSingleAgent(
                 runs,
-                dispatchDefaults,
+                defaultsFor(t.model),
                 resolvedTasks[index],
                 parallelRuns[index],
                 t.task,
@@ -372,7 +376,7 @@ export default function (pi: ExtensionAPI) {
         });
         const result = await runSingleAgent(
           runs,
-          dispatchDefaults,
+          defaultsFor(params.model),
           resolvedSingle,
           activity,
           params.task,
