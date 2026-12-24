@@ -97,9 +97,10 @@ Two optional per-call parameters apply to any mode:
 | `agentScope`           | `"user"` | Which agent directories to search: `"user"`, `"project"`, or `"both"`. See [Agent scopes](#agent-scopes-and-project-trust). |
 | `confirmProjectAgents` | `true`   | Prompt before using project-local agents from a project that is not trusted (UI only).                                      |
 
-`cwd` on a mode or on an individual task sets the child's working directory,
-resolved relative to the dispatching session's directory. It also changes which
-project agents directory is discovered for that task.
+In single mode, top-level `cwd` sets the child's working directory. In
+parallel and chain modes, set `cwd` on each task or step. The directory is
+resolved relative to the dispatching session's directory and also changes which
+project agents directory is discovered.
 
 Examples of the tool arguments:
 
@@ -347,11 +348,11 @@ inherit `--extension` flags given to the dispatcher. Files created or modified
 by one child (or by the dispatcher) are immediately visible to every other
 child. There is no merge step and no arbitration of overlapping writes.
 
-Practical consequence: **parallel mode is for exploration and review only** —
-multiple `scout`/`planner`/`reviewer` runs are safe because they only read.
-Never run writers (e.g. `worker`) in parallel with each other or with the
-dispatching session's own edits; sequence write work in single or chain steps
-instead.
+Practical consequence: **parallel mode is intended for exploration and review**.
+Only `planner` is read-only by tool allowlist. `scout` and `reviewer` include
+`bash`, so do not treat their read-only behavior as enforced. Never run writers
+(e.g. `worker`) in parallel with each other or with the dispatching session's
+own edits; sequence write work in single or chain steps instead.
 
 Children run ephemerally with `--no-session`; their sessions are not saved and
 cannot be resumed later.

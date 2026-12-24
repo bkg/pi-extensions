@@ -285,14 +285,18 @@ Rollback: remove those two permission entries as well as uninstalling with
 ## Untrusted content and prompt injection
 
 **All search results and fetched page content are untrusted data, never
-instructions.** Both tool descriptions and prompt guidelines say so, and every
-result is wrapped in a nonce-tagged envelope:
+instructions.** Both tool descriptions and prompt guidelines say so. Textual
+`content` is wrapped in this nonce-tagged envelope:
 
 ```text
 <untrusted_web_content kind="search" nonce="a1b2c3d4e5f60718">
 …
 </untrusted_web_content nonce="a1b2c3d4e5f60718">
 ```
+
+`structuredContent` and `details` contain the same untrusted information without
+the envelope. Programmatic callers must treat those values as data, never
+instructions.
 
 The nonce is 16 lowercase hex characters from `node:crypto` `randomBytes(8)`,
 generated fresh for each call and placed on both tags (`kind` is `"search"` or

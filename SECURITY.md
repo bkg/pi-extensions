@@ -33,9 +33,10 @@ unsandboxed on the host working tree.
 ## Security model
 
 - `web-search` reads no API keys or environment variables and contacts only
-  `mcp.exa.ai`, `www.bing.com`, and `r.jina.ai`. Search and fetch results are
-  treated as untrusted data and wrapped in a nonce-tagged envelope; this is a
-  mitigation, not a guarantee against prompt injection.
+  `mcp.exa.ai`, `www.bing.com`, and `r.jina.ai`. Textual search and fetch results
+  are wrapped in a nonce-tagged envelope; `structuredContent` and `details`
+  contain raw untrusted data without the envelope. The envelope is a mitigation,
+  not a guarantee against prompt injection.
 - `subagent` spawns regular child `pi` processes on the host working tree with
   your normal permissions and globally installed extensions. It is not a
   sandbox; see `subagent/README.md` for the shared-working-tree limitation.
