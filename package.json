@@ -18,7 +18,9 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm --dir subagent run typecheck && pnpm --dir web-search run typecheck",
     "test": "pnpm --dir subagent test && pnpm --dir web-search test",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
+    "test:scripts": "node --test scripts/check-docs-links.test.mjs",
+    "docs:check": "node scripts/check-docs-links.mjs",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm test:scripts && pnpm docs:check"
   },
   "devDependencies": {
     "eslint": "10.8.1",
