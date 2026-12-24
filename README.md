@@ -1,18 +1,19 @@
-# Two pi extensions: subagent, web-search
+# pi-extensions
 
 Two independent extensions for [pi](https://pi.dev), the coding-agent CLI
 (`@earendil-works/pi-coding-agent`).
 
-| Directory                    | What it is                                                                                                                                                                             |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`subagent/`](subagent/)     | task delegation: spawns isolated `pi` child processes for `scout`/`planner`/`worker`/`reviewer` agents (bundled at lowest precedence), dispatching in single, parallel, or chain mode. |
-| [`web-search/`](web-search/) | keyless web tools: `web_search` (Exa free search, Bing RSS fallback) and `web_fetch` (Jina Reader markdown), with model-facing results wrapped as untrusted data.                      |
+| Directory                    | What it is                                                                                                                                                                            | Highlights                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| [`subagent/`](subagent/)     | task delegation: spawns isolated `pi` child processes for `scout`/`planner`/`worker`/`reviewer` agents (bundled at lowest precedence), dispatching in single, parallel, or chain mode | custom agents in `~/.pi/agent/agents` and `.pi/agents`; live tool rows and `/subagents` drawer; permission-system forwarding |
+| [`web-search/`](web-search/) | keyless web tools: `web_search` (Exa free search, Bing RSS fallback) and `web_fetch` (Jina Reader markdown)                                                                           | raw results with provider tracking; URL safety checks and bounded output; untrusted-content envelopes                        |
 
 ## Requirements
 
-- [pi](https://pi.dev) (tested with `@earendil-works/pi-coding-agent` 1.10+)
-- Node.js >= 22.19.0 (the minimum pi requires)
-- pnpm 12.29.0
+- [pi](https://pi.dev) 1.10 or newer (tested with
+  `@earendil-works/pi-coding-agent` 1.10+)
+- Node.js 22.19 or newer
+- pnpm 12.29.0 for repository development and checks
 
 ## Install
 
@@ -26,21 +27,62 @@ pi install ./subagent
 pi install ./web-search
 ```
 
-`pi install` records the local path; see each package README for removal
-instructions and permission configuration. For a one-session trial without
-installing, run `pi --extension ./subagent` or
-`pi -e ./web-search/index.ts`.
+`pi install` records the local source path in your personal settings. Run
+`pi list`, note the exact source string, and use that same string with
+`pi remove`:
 
-- [`subagent/README.md`](subagent/README.md): modes, bundled agents, agent
-  scopes, permission forwarding, and the shared-working-tree limitation.
-- [`web-search/README.md`](web-search/README.md): tool behavior, limits,
-  network/privacy details, untrusted-content handling, and permissions.
+```bash
+pi list
+pi remove ./subagent
+pi remove ./web-search
+```
 
-### Usage
+If `pi list` records an absolute path instead, repeat that absolute path.
+Remove any permission entries you added (see each package README).
 
-- **subagent:** ask pi to “use the subagent tool to delegate … to the worker”.
-- **web-search:** ask pi to search the web or fetch a URL; the tools are
-  `web_search` and `web_fetch`.
+For a one-session trial without installing:
+
+```bash
+pi --extension ./subagent
+pi -e ./web-search/index.ts
+```
+
+## Quick start
+
+### subagent
+
+```text
+Use scout to map how child output is parsed.
+Use a chain: scout gathers context, planner writes the plan, then worker implements it.
+```
+
+Open `/subagents [filter]` or press `ctrl+shift+a` in the TUI to inspect active
+and recent runs. See [`subagent/README.md`](subagent/README.md) for modes,
+custom agents, scope parameters, permission forwarding, limits, and
+troubleshooting.
+
+### web-search
+
+```text
+Search the web for the Node.js latest LTS and cite the sources.
+Fetch https://example.com and summarize the page.
+```
+
+The tools are `web_search` and `web_fetch`; no keys or configuration are
+needed. See [`web-search/README.md`](web-search/README.md) for parameters,
+limits, privacy details, and optional permissions.
+
+## Documentation
+
+- [`subagent/README.md`](subagent/README.md) — full subagent user guide
+- [`web-search/README.md`](web-search/README.md) — full web-search user guide
+- [`web-search/DECISIONS.md`](web-search/DECISIONS.md) — decisions and known
+  limits
+- [`web-search/TODO.md`](web-search/TODO.md) — open follow-ups
+- [`docs/README.md`](docs/README.md) — documentation index and design specs
+- [`CHANGELOG.md`](CHANGELOG.md) — notable user-visible changes
+- [`SECURITY.md`](SECURITY.md) — vulnerability reporting and security model
+- [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — attribution
 
 ## Checks
 
@@ -51,10 +93,12 @@ pnpm lint
 pnpm format:check
 pnpm typecheck
 pnpm test
+pnpm test:scripts
+pnpm docs:check
 pnpm check             # all of the checks above
 ```
 
-Opt-in live network tests for `web-search`:
+Opt-in live network tests for `web-search` (they call Exa, Bing, and Jina):
 
 ```bash
 LIVE=1 pnpm --dir web-search test
@@ -68,7 +112,7 @@ README.
 
 - `web_fetch` sends the requested URL (including query strings) and page
   content through Jina Reader; `web_search` queries go to Exa, and to Bing when
-  Exa fails. No API keys are needed or read.
+  Exa fails or returns no results. No API keys are needed or read.
 - All returned web content is untrusted data and is wrapped in a nonce-tagged
   envelope. That is a mitigation, not a guarantee against prompt injection;
   see the known limits in [`web-search/README.md`](web-search/README.md).
@@ -78,13 +122,6 @@ README.
   own edits.
 - Report security issues privately as described in [`SECURITY.md`](SECURITY.md),
   not in public issues.
-
-## Docs
-
-- Design specs: [`docs/superpowers/specs/`](docs/superpowers/specs/)
-- `web-search` decisions and known limits:
-  [`web-search/DECISIONS.md`](web-search/DECISIONS.md)
-- `web-search` open follow-ups: [`web-search/TODO.md`](web-search/TODO.md)
 
 ## License
 
