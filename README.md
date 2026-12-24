@@ -51,10 +51,21 @@ pi -e ./web-search/index.ts
 
 ### subagent
 
-```text
-Use scout to map how child output is parsed.
-Use a chain: scout gathers context, planner writes the plan, then worker implements it.
-```
+**You**
+
+> Use scout to map how child output is parsed.
+
+**Pi**
+
+> Delegates to `scout` and returns its findings.
+
+**You**
+
+> Use a chain: scout gathers context, planner writes the plan, then worker implements it.
+
+**Pi**
+
+> Runs scout → planner → worker and returns the worker’s summary.
 
 Open `/subagents [filter]` or press `ctrl+shift+a` in the TUI to inspect active
 and recent runs. See [`subagent/README.md`](subagent/README.md) for modes,
@@ -63,10 +74,21 @@ troubleshooting.
 
 ### web-search
 
-```text
-Search the web for the Node.js latest LTS and cite the sources.
-Fetch https://example.com and summarize the page.
-```
+**You**
+
+> Search the web for the Node.js latest LTS and cite the sources.
+
+**Pi**
+
+> Calls `web_search` and answers with cited sources.
+
+**You**
+
+> Fetch https://example.com and summarize the page.
+
+**Pi**
+
+> Calls `web_fetch` and summarizes the page.
 
 The tools are `web_search` and `web_fetch`; no keys or configuration are
 needed. See [`web-search/README.md`](web-search/README.md) for parameters,
