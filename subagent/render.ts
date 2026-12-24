@@ -136,6 +136,9 @@ export function createRenderers(runs: RunRegistry): {
     const suffix = (run: RunActivity | undefined) =>
       run ? ` · ${formatActivity(run, Date.now(), theme.fg.bind(theme))}` : "";
 
+    const modelSuffix = (r: SingleResult) =>
+      r.model ? ` · ${theme.fg("dim", r.model)}` : "";
+
     const appendFailureLines = (container: Container, r: SingleResult) => {
       if (isFailedStatus(r.status) && r.errorMessage)
         container.addChild(
@@ -337,7 +340,7 @@ export function createRenderers(runs: RunRegistry): {
         theme.fg("accent", `${successCount}/${details.results.length} steps`);
       for (const r of details.results) {
         const run = runs.get(runId(context.toolCallId, "chain", r.step));
-        text += `\n\n${theme.fg("muted", `─── Step ${r.step}: `)}${theme.fg("accent", r.agent)} ${resultIcon(r)}${suffix(run)}`;
+        text += `\n\n${theme.fg("muted", `─── Step ${r.step}: `)}${theme.fg("accent", r.agent)} ${resultIcon(r)}${modelSuffix(r)}${suffix(run)}`;
         text += collapsedItemBody(r, run);
       }
       const usageStr = formatUsageStats(aggregateUsage(details.results));
@@ -397,7 +400,7 @@ export function createRenderers(runs: RunRegistry): {
       let text = `${icon} ${theme.fg("toolTitle", theme.bold("parallel "))}${theme.fg("accent", status)}`;
       for (const [i, r] of details.results.entries()) {
         const run = runs.get(runId(context.toolCallId, "parallel", i));
-        text += `\n\n${theme.fg("muted", "─── ")}${theme.fg("accent", r.agent)} ${resultIcon(r)}${suffix(run)}`;
+        text += `\n\n${theme.fg("muted", "─── ")}${theme.fg("accent", r.agent)} ${resultIcon(r)}${modelSuffix(r)}${suffix(run)}`;
         text += collapsedItemBody(r, run, true);
       }
       if (!isRunning) {
