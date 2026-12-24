@@ -341,8 +341,10 @@ test("registerAgentDrawer reports no runs without opening the drawer", async () 
   let opened = false;
   type CommandOptions = Parameters<ExtensionAPI["registerCommand"]>[1];
   let handler: CommandOptions["handler"] | undefined;
+  let commandName: string | undefined;
   const pi = {
-    registerCommand: (_name: string, opts: CommandOptions) => {
+    registerCommand: (name: string, opts: CommandOptions) => {
+      commandName = name;
       handler = opts.handler;
     },
     registerShortcut: () => {},
@@ -360,6 +362,7 @@ test("registerAgentDrawer reports no runs without opening the drawer", async () 
   } as unknown as ExtensionCommandContext;
   const runs = new RunRegistry();
   registerAgentDrawer(pi, runs);
+  assert.equal(commandName, "subagents");
   assert.ok(handler);
   await handler("", ctx);
   assert.equal(opened, false);

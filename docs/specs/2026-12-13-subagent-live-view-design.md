@@ -17,7 +17,7 @@ This design adds two things:
 1. **Live activity (A):** every running agent reports elapsed time, the current
    action, and how long it has been quiet, so "working" and "stalled" are
    distinguishable at a glance.
-2. **Live drawer (B):** `/agents` opens an in-session drawer that lists active and
+2. **Live drawer (B):** `/subagents` opens an in-session drawer that lists active and
    recent runs and streams the selected child's transcript, so you can follow
    along without leaving the dispatching conversation.
 
@@ -99,7 +99,7 @@ child session is never switched into the main TUI.
 - **A — activity line only.** Stream events into the existing rows and show
   elapsed + current action + quiet time. Small, fixes stall detection, no
   drill-down.
-- **B — live drawer.** In-memory registry + `/agents` overlay with a run list and
+- **B — live drawer.** In-memory registry + `/subagents` overlay with a run list and
   a streamed transcript. Keeps the dispatcher in place; no persistence.
 - **C — persisted child sessions.** Give children real session files, then view
   them with `parseSessionEntries`/`buildContextEntries`, or `switchSession` into
@@ -120,7 +120,7 @@ subagent/
   index.ts              # tool wiring, mode orchestration, existing renderers
   format.ts         # formatTokens/formatUsageStats/formatToolCall/formatDuration/formatActivity
   activity.ts       # child-event parsing, JsonLineBuffer, RunActivity, RunRegistry, limits
-  drawer.ts         # /agents command, shortcut, transcript builder, viewport, list/transcript components
+  drawer.ts         # /subagents command, shortcut, transcript builder, viewport, list/transcript components
   test/activity.test.ts
   test/format.test.ts
   test/drawer.test.ts
@@ -278,11 +278,11 @@ record exists (session resumed), the renderer keeps today's output.
 
 Entry points:
 
-- `/agents [filter]` — opens the drawer. With one matching run, open its
+- `/subagents [filter]` — opens the drawer. With one matching run, open its
   transcript directly; otherwise open the run list. `filter` matches agent name
   or run id substring. With no matching runs, notify `subagents: no runs` and
   return without opening the drawer.
-- `ctrl+shift+a` — same as `/agents` with no filter.
+- `ctrl+shift+a` — same as `/subagents` with no filter.
 - Guard on `ctx.mode === "tui"`; otherwise `ctx.ui.notify("subagents: TUI only")`.
   (`ctx.hasUI` is also true in RPC mode, where `ctx.ui.custom()` returns
   undefined.) The command handler must not call `ctx.waitForIdle()`: it is
@@ -392,7 +392,7 @@ stay unchanged.
 - The registry lives in the extension factory closure, so it is per session.
 - `session_shutdown` calls `registry.dispose()`; UI is torn down by pi.
 - On resume (no live records), renderers fall back to today's behavior and
-  `/agents` reports no runs.
+  `/subagents` reports no runs.
 - Timers start lazily on the first pending/running run; no factory-time
   resources. The drawer's abort-arm timer is owned by the drawer and cleared on
   close/dispose.
@@ -439,7 +439,7 @@ stay unchanged.
   returns an aborted result without spawning.
 - Aborted/error run with an unfinished draft: draft text is retained in the
   transcript but rendered without a streaming cursor.
-- Non-TUI (`-p`, JSON, RPC): no overlay; `/agents` notifies.
+- Non-TUI (`-p`, JSON, RPC): no overlay; `/subagents` notifies.
 - Very long outputs: render caps apply before Markdown rendering; the tool
   details stay complete.
 - Narrow terminals: `Text`/`truncateToWidth` handle wrapping; the footer drops
@@ -487,7 +487,7 @@ Unit tests (node:test, no provider needed):
 - Existing `agents.test.ts` stays unchanged.
 
 Manual verification: run a delegation with a deliberately slow tool, open
-`/agents` while it runs, confirm live text, in-flight tool elapsed, quiet
+`/subagents` while it runs, confirm live text, in-flight tool elapsed, quiet
 warning, scrolling/follow, and `k k` abort; confirm parent Ctrl+C aborts
 children and leaves statuses `aborted`; confirm the tool row still renders
 sensibly after the run and `Ctrl+O` still shows the complete details.
@@ -501,8 +501,8 @@ typecheck` and `pnpm test` must pass.
 These are the choices made here; correct any before the plan:
 
 - A + B now, C later; no persistence and no `switchSession`.
-- `/agents` + `ctrl+shift+a` as entry points (no `Download`-style conflicts;
-  `ctrl+shift+a` is unused by pi defaults). `/agents` with no matching runs
+- `/subagents` + `ctrl+shift+a` as entry points (no `Download`-style conflicts;
+  `ctrl+shift+a` is unused by pi defaults). `/subagents` with no matching runs
   notifies and does not open.
 - Overlay drawer at 90% × maxHeight 85%, with an explicit line viewport and
   `scrollTop`/follow state; no `ScrollView` dependency; docked fallback if the

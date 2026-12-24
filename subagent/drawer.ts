@@ -670,7 +670,7 @@ export function registerAgentDrawer(pi: ExtensionAPI, runs: RunRegistry): void {
       },
     );
   };
-  pi.registerCommand("agents", {
+  pi.registerCommand("subagents", {
     description: "Inspect running and recent subagent sessions",
     handler: (args, ctx) => open(ctx, args.trim() || undefined),
   });
