@@ -2,13 +2,13 @@
 
 ## User guides
 
-- [`subagent/README.md`](../subagent/README.md) — subagent modes, tool
+- [subagent/README.md](../subagent/README.md) — subagent modes, tool
   parameters, bundled and custom agents, scopes and trust, live view,
   permissions, limits, and troubleshooting.
-- [`web-search/README.md`](../web-search/README.md) — `web_search` and
+- [web-search/README.md](../web-search/README.md) — `web_search` and
   `web_fetch` tools, quick start, limits, errors, network/privacy, optional
   permissions, and untrusted-content handling.
-- [`web-search/DECISIONS.md`](../web-search/DECISIONS.md) — implementation
+- [web-search/DECISIONS.md](../web-search/DECISIONS.md) — implementation
   choices that constrain future changes, plus known limits.
 
 ## Design specs

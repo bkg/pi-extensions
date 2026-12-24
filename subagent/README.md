@@ -28,7 +28,7 @@ surfaced through the `subagent` tool result.
 - [pi](https://pi.dev) 1.10 or newer (tested with `@earendil-works/pi-coding-agent`
   1.10+).
 - Node.js 22.19 or newer.
-- Optional: [`@gotgenes/pi-permission-system`](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system)
+- Optional: [@gotgenes/pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system)
   installed globally for permission forwarding and per-agent rules.
 
 ## Install
@@ -171,12 +171,12 @@ Mode behavior and errors:
   thinking level is inherited only when neither the call/item nor the agent sets
   a model. Blank or whitespace-only model values are ignored.
 
-The files in [`prompts/`](prompts/) are reference examples of chain dispatches.
+The files in [prompts/](prompts/) are reference examples of chain dispatches.
 pi does not load them as slash commands or prompt templates from this package.
 
 ## Bundled agents
 
-Four agents ship with the extension in [`agents/`](agents/):
+Four agents ship with the extension in [agents/](agents/):
 
 | Agent      | Tools                         | Role                                           |
 | ---------- | ----------------------------- | ---------------------------------------------- |
@@ -329,7 +329,7 @@ tool result.
 
 ## Permissions (pi-permission-system)
 
-When [`@gotgenes/pi-permission-system`](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system)
+When [@gotgenes/pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system)
 is installed globally, each child `pi` process loads it normally and enforces
 your policy on its own tool calls. No configuration is needed in this extension.
 
@@ -454,7 +454,7 @@ Or run everything from the root with `pnpm check` (format, lint, typecheck, all
 tests, docs link check). The subagent suite covers agent discovery and
 precedence, child running and output truncation, the activity registry, drawer
 rendering/keys, and the tool renderers. The live-view design reference is
-[`docs/specs/2026-12-13-subagent-live-view-design.md`](../docs/specs/2026-12-13-subagent-live-view-design.md).
+[docs/specs/2026-12-13-subagent-live-view-design.md](../docs/specs/2026-12-13-subagent-live-view-design.md).
 
 ## Provenance and license
 
@@ -462,6 +462,6 @@ Vendored from the pi-coding-agent example `extensions/subagent`
 (`examples/extensions/subagent` in `@earendil-works/pi-coding-agent` 1.10.0),
 then adapted for this repository. Local adaptations include bundled agents,
 output truncation, permission-system forwarding, and the live view. MIT
-license; see [`LICENSE`](../LICENSE) and
-[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md). Security reports go
-through [`SECURITY.md`](../SECURITY.md).
+license; see [LICENSE](../LICENSE) and
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Security reports go
+through [SECURITY.md](../SECURITY.md).

@@ -60,7 +60,7 @@ dialog conflict, not drawer input logic.
    inline dialogs still conflict.
 
 The live-view design spec already names the inline mount as the fallback:
-[`specs/2026-12-13-subagent-live-view-design.md`](specs/2026-12-13-subagent-live-view-design.md).
+[specs/2026-12-13-subagent-live-view-design.md](specs/2026-12-13-subagent-live-view-design.md).
 
 ### Preferred eventual fix
 

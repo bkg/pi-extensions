@@ -3,10 +3,10 @@
 Two independent extensions for [pi](https://pi.dev), the coding-agent CLI
 (`@earendil-works/pi-coding-agent`).
 
-| Extension                   | Summary                                                                                          |
-| --------------------------- | ------------------------------------------------------------------------------------------------ |
-| [`subagent`](subagent/)     | Delegates tasks to isolated `pi` child processes with custom agents, live view, and permissions. |
-| [`web-search`](web-search/) | Keyless web search and fetch with provider fallback, URL safety checks, and bounded output.      |
+| Extension                 | Summary                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| [subagent](subagent/)     | Delegates tasks to isolated `pi` child processes with custom agents, live view, and permissions. |
+| [web-search](web-search/) | Keyless web search and fetch with provider fallback, URL safety checks, and bounded output.      |
 
 ## Requirements
 
@@ -64,7 +64,7 @@ Use a chain: scout gathers context, planner writes the plan, then worker impleme
 > Runs scout → planner → worker and returns the worker’s summary.
 
 Open `/subagents [filter]` or press `ctrl+shift+a` in the TUI to inspect active
-and recent runs. See [`subagent/README.md`](subagent/README.md) for modes,
+and recent runs. See [subagent/README.md](subagent/README.md) for modes,
 custom agents, scope parameters, permission forwarding, limits, and
 troubleshooting.
 
@@ -83,20 +83,20 @@ Fetch https://example.com and summarize the page.
 > Calls `web_fetch` and summarizes the page.
 
 The tools are `web_search` and `web_fetch`; no keys or configuration are
-needed. See [`web-search/README.md`](web-search/README.md) for parameters,
+needed. See [web-search/README.md](web-search/README.md) for parameters,
 limits, privacy details, and optional permissions.
 
 ## Documentation
 
-- [`subagent/README.md`](subagent/README.md) — full subagent user guide
-- [`web-search/README.md`](web-search/README.md) — full web-search user guide
-- [`web-search/DECISIONS.md`](web-search/DECISIONS.md) — decisions and known
+- [subagent/README.md](subagent/README.md) — full subagent user guide
+- [web-search/README.md](web-search/README.md) — full web-search user guide
+- [web-search/DECISIONS.md](web-search/DECISIONS.md) — decisions and known
   limits
-- [`docs/README.md`](docs/README.md) — documentation index and design specs
-- [`docs/backlog.md`](docs/backlog.md) — deferred issues and design work
-- [`CHANGELOG.md`](CHANGELOG.md) — notable user-visible changes
-- [`SECURITY.md`](SECURITY.md) — vulnerability reporting and security model
-- [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — attribution
+- [docs/README.md](docs/README.md) — documentation index and design specs
+- [docs/backlog.md](docs/backlog.md) — deferred issues and design work
+- [CHANGELOG.md](CHANGELOG.md) — notable user-visible changes
+- [SECURITY.md](SECURITY.md) — vulnerability reporting and security model
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — attribution
 
 ## Checks
 
@@ -129,16 +129,16 @@ README.
   Exa fails or returns no results. No API keys are needed or read.
 - All returned web content is untrusted data and is wrapped in a nonce-tagged
   envelope. That is a mitigation, not a guarantee against prompt injection;
-  see the known limits in [`web-search/README.md`](web-search/README.md).
+  see the known limits in [web-search/README.md](web-search/README.md).
 - `subagent` runs child `pi` processes on your host working tree with your
   normal permissions and globally installed extensions. It is not a sandbox;
   never run writers (e.g. `worker`) in parallel with each other or with your
   own edits.
-- Report security issues privately as described in [`SECURITY.md`](SECURITY.md),
+- Report security issues privately as described in [SECURITY.md](SECURITY.md),
   not in public issues.
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). `subagent/` is adapted from pi's MIT-licensed
+MIT — see [LICENSE](LICENSE). `subagent/` is adapted from pi's MIT-licensed
 `examples/extensions/subagent` example; see
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -3,7 +3,7 @@
 ## pi-coding-agent subagent example
 
 `subagent/` is adapted from the `examples/extensions/subagent` example in
-[`@earendil-works/pi-coding-agent`](https://github.com/earendil-works/pi)
+[@earendil-works/pi-coding-agent](https://github.com/earendil-works/pi)
 (version 1.10.0), which is distributed under the MIT License:
 
 ```text

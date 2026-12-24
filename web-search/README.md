@@ -29,7 +29,7 @@ no environment variables, writes no files, and runs no subprocesses.
 - [pi](https://pi.dev) 1.10 or newer (tested with `@earendil-works/pi-coding-agent`
   1.10+).
 - Node.js 22.19 or newer.
-- Optional: [`@gotgenes/pi-permission-system`](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system)
+- Optional: [@gotgenes/pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system)
   if you want to gate the tools with permission rules.
 
 ## Install
@@ -255,7 +255,7 @@ hygiene, not a guarantee against name-based bypasses.
 ## Permissions (optional)
 
 `web_search` and `web_fetch` need no configuration. If you use
-[`@gotgenes/pi-permission-system`](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system),
+[@gotgenes/pi-permission-system](https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system),
 its rules decide whether these tools are allowed, asked, or denied; tools
 without explicit rules follow your policy's wildcard/default (commonly `ask`).
 A freshly installed tool may therefore prompt on each call, or be denied in an
