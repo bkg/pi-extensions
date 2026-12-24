@@ -22,6 +22,7 @@ the package READMEs; specs record the design at the time of implementation.
 ## Repository docs
 
 - [Root README](../README.md)
+- [Backlog](backlog.md) — deferred issues and design work
 - [Changelog](../CHANGELOG.md)
 - [Security policy](../SECURITY.md)
 - [Third-party notices](../THIRD_PARTY_NOTICES.md)

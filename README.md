@@ -79,6 +79,7 @@ limits, privacy details, and optional permissions.
 - [`web-search/DECISIONS.md`](web-search/DECISIONS.md) — decisions and known
   limits
 - [`docs/README.md`](docs/README.md) — documentation index and design specs
+- [`docs/backlog.md`](docs/backlog.md) — deferred issues and design work
 - [`CHANGELOG.md`](CHANGELOG.md) — notable user-visible changes
 - [`SECURITY.md`](SECURITY.md) — vulnerability reporting and security model
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — attribution
