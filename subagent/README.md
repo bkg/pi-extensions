@@ -64,29 +64,23 @@ live in your permission-system config (see
 
 You do not need to configure anything to start. Ask in plain language:
 
-**You**
-
 > Use scout to map how child output is parsed.
 
-**Pi**
-
-> Delegates to `scout` and returns its findings.
-
-**You**
+```text
+Delegates to scout and returns its findings.
+```
 
 > Use a chain: scout gathers context, planner writes the plan, then worker implements it.
 
-**Pi**
-
-> Runs scout → planner → worker and returns the worker’s summary.
-
-**You**
+```text
+Runs scout → planner → worker and returns the worker’s summary.
+```
 
 > Run parallel reviewers: one for correctness and one for test coverage.
 
-**Pi**
-
-> Runs two `reviewer` tasks concurrently and returns both reports.
+```text
+Runs two reviewer tasks concurrently and returns both reports.
+```
 
 Pi decides whether to call the `subagent` tool, which agent to use, and how to
 compose the work. To watch active runs while they work, run `/subagents` in the
