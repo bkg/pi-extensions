@@ -10,7 +10,6 @@
   permissions, and untrusted-content handling.
 - [`web-search/DECISIONS.md`](../web-search/DECISIONS.md) — implementation
   choices that constrain future changes, plus known limits.
-- [`web-search/TODO.md`](../web-search/TODO.md) — open follow-ups.
 
 ## Design specs
 

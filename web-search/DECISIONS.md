@@ -15,8 +15,12 @@ only the choices that constrain future changes.
   cap.
 - `structuredContent.results` keeps every provider result (up to
   `max_results`) even when the text cap omits trailing entries.
-- `max_chars` and `data.chars` count Unicode code points. Non-finite direct-call
-  limits fall back to defaults before clamping.
+- The `web_search` query limit, `max_chars`, and `data.chars` count Unicode code
+  points. Non-finite direct-call limits fall back to defaults before clamping.
+- Jina's `URL Source:` header is validated with the same URL rules as requested
+  URLs; invalid values fall back to the requested URL.
+- Non-2xx responses report their HTTP status without reading the body, so an
+  oversized error response cannot mask the status.
 - Fetch URL validation covers literal local/private hosts and the IPv4/IPv6
   ranges listed in `README.md`; DNS is not resolved locally because Jina makes
   the request.
@@ -29,8 +33,3 @@ only the choices that constrain future changes.
   stay inside the untrusted envelope.
 - The three keyless endpoints are unofficial/free and may rate-limit, change
   format, or disappear; fixtures and opt-in live tests make drift visible.
-- `validateQuery` counts UTF-16 code units while field caps count code points,
-  so an emoji-heavy query reaches the 500-unit limit early.
-- Jina's `URL Source:` header is copied to `data.url` without revalidation.
-
-Open follow-ups are tracked in `TODO.md`.

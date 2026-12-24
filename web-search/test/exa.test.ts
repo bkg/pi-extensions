@@ -364,6 +364,31 @@ test("an initialize response with a mismatched id is invalid", async () => {
   assert.equal(stub.calls.length, 1);
 });
 
+test("an initialize response without an object result is invalid", async () => {
+  for (const response of [
+    { jsonrpc: "2.0", id: 1 },
+    { jsonrpc: "2.0", id: 1, result: null },
+    { jsonrpc: "2.0", id: 1, result: [] },
+  ]) {
+    const stub = makeStub([
+      () =>
+        new Response(JSON.stringify(response), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "mcp-session-id": "sess-1",
+          },
+        }),
+    ]);
+
+    await expectReason(
+      exaCallToolText("q", 1, { fetchImpl: stub.fetchImpl }),
+      "invalid response",
+    );
+    assert.equal(stub.calls.length, 1);
+  }
+});
+
 test("a pre-aborted caller signal is cancelled before the budget and any fetch", async () => {
   const stub = exaStub(() =>
     toolCallResponse(
@@ -441,9 +466,10 @@ test("parseExaBlocks parses the captured real fixture", () => {
     "utf8",
   );
   const items = parseExaBlocks(text);
-  assert.ok(
-    items.length >= 1,
-    "provider format drifted: no blocks parsed from the captured response",
+  assert.equal(
+    items.length,
+    3,
+    "provider format drifted: expected all blocks in the captured response",
   );
   for (const it of items) assert.ok(isHttpUrl(it.url));
 });

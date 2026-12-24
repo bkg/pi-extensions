@@ -124,6 +124,17 @@ async function run(
       throw new RequestError("invalid redirect");
     }
 
+    if (response.status < 200 || response.status >= 300) {
+      discardBody(response);
+      return {
+        status: response.status,
+        url: currentUrl,
+        body: "",
+        contentType: response.headers.get("content-type") ?? "",
+        headers: response.headers,
+      };
+    }
+
     const body = await readBody(
       response,
       options.maxBytes,
@@ -201,6 +212,11 @@ async function readBody(
   const decoder = new TextDecoder();
   let bytes = 0;
   let text = "";
+  const cancelReader = (): void => {
+    void reader.cancel().catch(() => {});
+  };
+  signal.addEventListener("abort", cancelReader, { once: true });
+  if (signal.aborted) cancelReader();
 
   try {
     for (;;) {
@@ -211,6 +227,7 @@ async function readBody(
         if (signal.aborted) throw abortReason(callerSignal);
         throw new RequestError("network error");
       }
+      if (signal.aborted) throw abortReason(callerSignal);
       if (chunk.done) break;
 
       bytes += chunk.value.byteLength;
@@ -220,6 +237,7 @@ async function readBody(
     text += decoder.decode();
     return text;
   } finally {
+    signal.removeEventListener("abort", cancelReader);
     try {
       await reader.cancel();
     } catch {

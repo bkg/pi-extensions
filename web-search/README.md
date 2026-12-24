@@ -149,10 +149,9 @@ The result carries:
   `[truncated: showing N of M characters]` line is appended.
 - `structuredContent` and `details`: `{ url, title, chars, truncated }`. `title`
   comes from Jina's `Title:` header (empty if absent); `url` is Jina's
-  `URL Source:` header when present, otherwise the validated request URL. The
-  header is not revalidated, so treat the returned `url` as untrusted. `chars`
-  is the number of characters in the fetched body (capped at `max_chars` when
-  truncated).
+  `URL Source:` header when it passes the same URL validation as the requested
+  URL, otherwise the validated request URL. `chars` is the number of characters
+  in the fetched body (capped at `max_chars` when truncated).
 
 ## Limits
 
@@ -168,7 +167,9 @@ The result carries:
 | `web_fetch.max_chars`          | 1,000–50,000, default 20,000                                            |
 | Redirects                      | At most 3 hops, same-provider hosts, `http(s)` only, no credentials     |
 
-Body-size overruns are errors (`response too large`), never silent truncation.
+Body-size overruns on successful responses are errors (`response too large`),
+never silent truncation; non-2xx responses report the HTTP status without
+reading the body.
 The search omission marker and the fetch truncation marker are appended after
 their respective cap checks and do not count against the cap.
 
@@ -355,5 +356,4 @@ Exa, Bing, and Jina. Or run everything from the root with `pnpm check`.
 - [Repository README](../README.md)
 - [Design spec](../docs/specs/2026-10-26-web-search-min-design.md)
 - [Decisions and known limits](DECISIONS.md)
-- [Open follow-ups](TODO.md)
 - [Security policy](../SECURITY.md)

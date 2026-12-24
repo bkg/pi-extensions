@@ -187,6 +187,42 @@ test("request times out", async () => {
   );
 });
 
+test("request cancels the response reader when the caller aborts mid-body", async () => {
+  const controller = new AbortController();
+  let cancelled = false;
+  let markReadStarted: () => void = () => {};
+  const readStarted = new Promise<void>((resolve) => {
+    markReadStarted = resolve;
+  });
+  const body = new ReadableStream<Uint8Array>({
+    pull() {
+      markReadStarted();
+      return new Promise(() => {});
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const fetchImpl: FetchImpl = async () => new Response(body, { status: 200 });
+
+  const pending = request(
+    "https://www.bing.com/",
+    baseOptions(fetchImpl, { timeoutMs: 1_000, signal: controller.signal }),
+  );
+  await readStarted;
+  controller.abort();
+
+  await assert.rejects(pending, (error: unknown) => {
+    assert.ok(
+      error instanceof CancelledError,
+      `expected CancelledError, got ${String(error)}`,
+    );
+    return true;
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(cancelled, true);
+});
+
 test("request reports a caller abort as cancelled", async () => {
   const controller = new AbortController();
   const fetchImpl: FetchImpl = (_url, init) =>
@@ -237,7 +273,7 @@ test("request exposes the final response headers", async () => {
   assert.equal(result.headers.get("x-test"), "yes");
 });
 
-test("request returns non-2xx status to the caller", async () => {
+test("request returns non-2xx status with an empty body", async () => {
   const stub = makeStub([
     () =>
       new Response("slow down", {
@@ -250,7 +286,22 @@ test("request returns non-2xx status to the caller", async () => {
     baseOptions(stub.fetchImpl),
   );
   assert.equal(result.status, 429);
-  assert.equal(result.body, "slow down");
+  assert.equal(result.body, "");
   assert.equal(result.contentType, "text/plain; charset=utf-8");
   assert.equal(result.url, "https://www.bing.com/");
+});
+
+test("request reports non-2xx status even when the body exceeds maxBytes", async () => {
+  const stub = makeStub([
+    () =>
+      new Response("x".repeat(2 * 1024 * 1024 + 1), {
+        status: 500,
+      }),
+  ]);
+  const result = await request(
+    "https://www.bing.com/",
+    baseOptions(stub.fetchImpl, { maxBytes: 2 * 1024 * 1024 }),
+  );
+  assert.equal(result.status, 500);
+  assert.equal(result.body, "");
 });

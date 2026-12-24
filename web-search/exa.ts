@@ -113,6 +113,7 @@ export async function exaCallToolText(
   );
   const initializeResponse = responseFromResult(initialized, INITIALIZE_ID);
   if ("error" in initializeResponse) throw invalidResponse();
+  if (!isRecord(initializeResponse.result)) throw invalidResponse();
   const sessionId = initialized.headers.get("mcp-session-id");
 
   await postJsonRpc(

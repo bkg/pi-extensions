@@ -271,8 +271,25 @@ test("runFetch falls back to the requested URL and an empty title", async () => 
   assert.equal(result.data.url, "https://example.com/page");
 });
 
+test("runFetch falls back to the requested URL when URL Source is invalid", async () => {
+  const sources = [
+    "javascript:alert(1)",
+    "not a url",
+    "https://user:pass@example.com/",
+    "http://127.0.0.1/",
+  ];
+  for (const source of sources) {
+    const body = `Title: T\nURL Source: ${source}\nMarkdown Content:\nok`;
+    const stub = makeStub([() => new Response(body, { status: 200 })]);
+    const result = await runFetch("https://example.com/page", undefined, {
+      fetchImpl: stub.fetchImpl,
+    });
+    assert.equal(result.data.url, "https://example.com/page", source);
+  }
+});
+
 test("runFetch reports status and size failures", async () => {
-  const retryable = [429, 503, 401, 403];
+  const retryable = [401, 402, 403, 429, 503];
   for (const status of retryable) {
     const stub = makeStub([() => new Response("SENSITIVE-BODY", { status })]);
     await expectMessage(
@@ -301,6 +318,16 @@ test("runFetch reports status and size failures", async () => {
       fetchImpl: tooLarge.fetchImpl,
     }),
     "Web fetch failed: response too large",
+  );
+
+  const oversizedError = makeStub([
+    () => new Response("x".repeat(FETCH_MAX_BYTES + 1), { status: 503 }),
+  ]);
+  await expectMessage(
+    runFetch("https://example.com/", undefined, {
+      fetchImpl: oversizedError.fetchImpl,
+    }),
+    "Web fetch failed: HTTP 503 from Jina Reader; retry later",
   );
 });
 

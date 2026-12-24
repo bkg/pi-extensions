@@ -92,13 +92,21 @@ export async function runFetch(
   return {
     text: wrapUntrusted("fetch", content),
     data: {
-      url:
-        header.url === null || header.url === "" ? validated.href : header.url,
+      url: reportedUrl(header.url, validated.href),
       title: header.title,
       chars: truncated ? limit : total,
       truncated,
     },
   };
+}
+
+function reportedUrl(headerUrl: string | null, requested: string): string {
+  if (headerUrl === null || headerUrl === "") return requested;
+  try {
+    return validateFetchUrl(headerUrl).href;
+  } catch {
+    return requested;
+  }
 }
 
 function validationMessage(error: unknown): string {
@@ -171,9 +179,12 @@ function isErrorDocument(trimmed: string): boolean {
 function parseHeader(body: string): JinaHeader | null {
   let title: string | null = null;
   let url: string | null = null;
+  let start = 0;
 
-  for (const rawLine of body.split("\n")) {
-    const line = rawLine.trim();
+  while (start <= body.length) {
+    const newline = body.indexOf("\n", start);
+    const end = newline === -1 ? body.length : newline;
+    const line = body.slice(start, end).trim();
     if (line === MARKDOWN_CONTENT_LINE) {
       return { title: title ?? "", url };
     }
@@ -182,6 +193,8 @@ function parseHeader(body: string): JinaHeader | null {
     } else if (url === null && line.startsWith("URL Source:")) {
       url = line.slice("URL Source:".length).trim();
     }
+    if (newline === -1) break;
+    start = newline + 1;
   }
 
   return null;

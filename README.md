@@ -78,7 +78,6 @@ limits, privacy details, and optional permissions.
 - [`web-search/README.md`](web-search/README.md) — full web-search user guide
 - [`web-search/DECISIONS.md`](web-search/DECISIONS.md) — decisions and known
   limits
-- [`web-search/TODO.md`](web-search/TODO.md) — web-search follow-ups
 - [`TODO.md`](TODO.md) — repository-wide open follow-ups
 - [`docs/README.md`](docs/README.md) — documentation index and design specs
 - [`CHANGELOG.md`](CHANGELOG.md) — notable user-visible changes

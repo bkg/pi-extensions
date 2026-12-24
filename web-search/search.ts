@@ -4,6 +4,7 @@ import { CancelledError, RequestError, type FetchImpl } from "./http.ts";
 import {
   clampInteger,
   collapseWhitespace,
+  countCodePoints,
   truncateCodePoints,
   type SearchItem,
 } from "./parse.ts";
@@ -42,7 +43,7 @@ type ProviderAttempt =
 export function validateQuery(query: string): string {
   const trimmed = query.trim();
   if (trimmed.length === 0) throw new Error("query is empty");
-  if (trimmed.length > SEARCH_MAX_QUERY_CHARS) {
+  if (countCodePoints(trimmed) > SEARCH_MAX_QUERY_CHARS) {
     throw new Error(`query exceeds ${SEARCH_MAX_QUERY_CHARS} characters`);
   }
   if (CONTROL_CHARS.test(trimmed)) {

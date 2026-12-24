@@ -1,7 +1,6 @@
 # Open follow-ups
 
-Repository-wide follow-ups. Package-specific work is also tracked in
-[`web-search/TODO.md`](web-search/TODO.md).
+Repository-wide follow-ups.
 
 - `subagent`: support optional `model` overrides in the tool schema for single
   calls and individual parallel/chain items. Define precedence with agent

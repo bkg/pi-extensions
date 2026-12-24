@@ -215,6 +215,14 @@ test("validateQuery trims then enforces the limits", () => {
   );
 });
 
+test("validateQuery counts code points rather than UTF-16 code units", () => {
+  assert.equal(validateQuery("😀".repeat(500)), "😀".repeat(500));
+  assert.throws(
+    () => validateQuery("😀".repeat(501)),
+    /query exceeds 500 characters/,
+  );
+});
+
 test("runSearch validates before making any network call", async () => {
   const stub = makeStub({});
 
@@ -325,6 +333,26 @@ test("runSearch throws a combined error when both providers fail", async () => {
     runSearch("q", 5, { fetchImpl: bingRejects.fetchImpl }),
     "Web search failed: Exa (no results); Bing (HTTP 503)",
   );
+});
+
+test("runSearch truncates a long combined error to 500 characters", async () => {
+  const status = "9".repeat(240);
+  // A malformed status is the only observable way to exceed the cap today.
+  const failedResponse = {
+    status,
+    body: null,
+    headers: new Headers(),
+  } as unknown as Response;
+  const stub = makeStub({
+    exa: () => failedResponse,
+    bing: () => failedResponse,
+  });
+
+  const error = await captureError(
+    runSearch("q", 5, { fetchImpl: stub.fetchImpl }),
+  );
+  const full = `Web search failed: Exa (HTTP ${status}); Bing (HTTP ${status})`;
+  assert.equal(error.message, full.slice(0, 500));
 });
 
 test("runSearch reports a Bing timeout in the combined error", async (t) => {
