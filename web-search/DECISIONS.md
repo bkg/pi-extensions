@@ -1,7 +1,7 @@
 # web-search — decisions and known limits
 
 User-facing behavior and limits live in `README.md`; the design reference is
-`docs/superpowers/specs/2026-10-26-web-search-min-design.md`. This file records
+`docs/specs/2026-10-26-web-search-min-design.md`. This file records
 only the choices that constrain future changes.
 
 ## Decisions
