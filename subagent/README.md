@@ -261,20 +261,21 @@ The list shows active runs first, then finished runs newest-first. When the
 registry grows past 20 runs, the oldest finished runs are dropped first. Nothing
 is persisted across restarts: the drawer covers the current session only.
 
+Schematic list view:
+
 ```text
-⠋ scout   12s  quiet 1s   find how the event parser works
+⏳ scout   24s  quiet 21s  find how the event parser works
 ✓ reviewer 4s              check the abort path
 ✗ worker   failed (exit 1) implement the drawer
 ```
 
-Transcript view:
+Schematic transcript view:
 
 ```text
-scout · running · 12s · 3 tools · ↑6.1k ↓84 · model · quiet 4s
+scout · running · 24s · 3 tools · ↑6.1k ↓84 · model · quiet 21s
 ─────────────────────────────────────────────────────────────
 Task: find how the event parser works
 
-✎ thinking…
 → read src/activity.ts:1-120
   ↳ import { parseChildEvent } from "./activity.ts";
 The parser currently only feeds message_end, so a long stream
@@ -297,8 +298,9 @@ Keys:
 
 Drawer display caps: at most 500 transcript blocks, 8 KiB per text-bearing
 block, and 8 lines / 1 KiB previews for tool results. Omitted content is marked,
-and the full content remains in the tool result details. Failures append the
-error, signal, and last stderr lines.
+and the full content remains in the tool result details. Drawer failures append
+the error and last stderr lines; the termination signal remains in the failed
+tool result.
 
 ## Permissions (pi-permission-system)
 

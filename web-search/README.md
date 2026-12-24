@@ -125,7 +125,8 @@ URL, and snippet.
 
 The result carries:
 
-- `content`: untrusted-enveloped text (see [Untrusted content](#untrusted-content-and-prompt-injection)).
+- `content`: search result text wrapped as untrusted content (see
+  [Untrusted content](#untrusted-content-and-prompt-injection)).
 - `structuredContent` and `details`: `{ provider, query, results }`, where each
   result is `{ title, url, snippet }`.
 
@@ -144,11 +145,12 @@ truncated at a code-point boundary (never splitting a surrogate pair).
 
 The result carries:
 
-- `content`: untrusted-enveloped text containing the fetched markdown. When
-  truncated, a `[truncated: showing N of M characters]` line is appended.
+- `content`: fetched markdown wrapped as untrusted content. When truncated, a
+  `[truncated: showing N of M characters]` line is appended.
 - `structuredContent` and `details`: `{ url, title, chars, truncated }`. `title`
   comes from Jina's `Title:` header (empty if absent); `url` is Jina's
-  `URL Source:` header when present, otherwise the validated request URL. `chars`
+  `URL Source:` header when present, otherwise the validated request URL. The
+  header is not revalidated, so treat the returned `url` as untrusted. `chars`
   is the number of characters in the fetched body (capped at `max_chars` when
   truncated).
 

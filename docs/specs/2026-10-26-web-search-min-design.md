@@ -4,6 +4,9 @@ Date: 2026-10-26
 Status: Implemented
 Location: `web-search/`
 
+This is a historical design record; the [package README](../../web-search/README.md)
+documents current behavior.
+
 ## Intent
 
 Close the "no web search tool" gap with a
@@ -560,7 +563,7 @@ large`.
 - Assert both tools' `structuredContent` matches its `outputSchema`.
 - Confirm no config file, cache, or temp file is created.
 
-### Acceptance checklist
+### Planned acceptance criteria
 
 - [ ] Both tools work keyless with no environment variables.
 - [ ] Search returns raw ranked titles/URLs/snippets, not a synthesized answer.

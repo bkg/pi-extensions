@@ -25,15 +25,17 @@ In scope:
   handling, child-process environment or secret exposure.
 
 Out of scope: vulnerabilities in pi itself, the third-party providers (Exa,
-Bing, Jina Reader), and documented limitations in the package READMEs — for
+Bing, Jina Reader), and documented limitations in the package documentation — for
 example Jina seeing requested URLs and content, the Exa `---` separator parsing
 limit, keyless providers being unofficial, or `subagent` running children
 unsandboxed on the host working tree.
 
 ## Security model
 
-- `web-search` reads no API keys or environment variables and contacts only
-  `mcp.exa.ai`, `www.bing.com`, and `r.jina.ai`. Textual search and fetch results
+- `web-search` reads no API keys or environment variables and makes direct
+  requests only to `mcp.exa.ai`, `www.bing.com`, and `r.jina.ai`. Redirects are
+  restricted to each provider's allowlist, including `bing.com` for Bing.
+  Textual search and fetch results
   are wrapped in a nonce-tagged envelope; `structuredContent` and `details`
   contain raw untrusted data without the envelope. The envelope is a mitigation,
   not a guarantee against prompt injection.

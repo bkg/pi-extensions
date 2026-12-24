@@ -4,6 +4,9 @@ Date: 2026-12-13
 Status: Implemented
 Location: `subagent/`
 
+This is a historical design record; the [package README](../../subagent/README.md)
+documents current behavior.
+
 ## Intent
 
 Today a subagent tool row tells you almost nothing about what the child is doing.
