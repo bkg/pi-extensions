@@ -66,17 +66,17 @@ described below. No data or cache needs cleaning up.
 
 Ask pi in plain language:
 
-> Search the web for the Node.js latest LTS and cite the sources.
-
 ```text
-Calls web_search and answers with cited sources.
+Search the web for the Node.js latest LTS and cite the sources.
 ```
 
-> Fetch https://example.com and summarize the page.
+> Calls `web_search` and answers with cited sources.
 
 ```text
-Calls web_fetch and summarizes the page.
+Fetch https://example.com and summarize the page.
 ```
+
+> Calls `web_fetch` and summarizes the page.
 
 The model calls `web_search({ query, max_results? })` or
 `web_fetch({ url, max_chars? })`. The tools do not synthesize an answer or make
