@@ -3,10 +3,10 @@
 Two independent extensions for [pi](https://pi.dev), the coding-agent CLI
 (`@earendil-works/pi-coding-agent`).
 
-| Directory                    | What it is                                                                                                                                                                            | Highlights                                                                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| [`subagent/`](subagent/)     | task delegation: spawns isolated `pi` child processes for `scout`/`planner`/`worker`/`reviewer` agents (bundled at lowest precedence), dispatching in single, parallel, or chain mode | custom agents in `~/.pi/agent/agents` and `.pi/agents`; live tool rows and `/subagents` drawer; permission-system forwarding |
-| [`web-search/`](web-search/) | keyless web tools: `web_search` (Exa free search, Bing RSS fallback) and `web_fetch` (Jina Reader markdown)                                                                           | raw results with provider tracking; URL safety checks and bounded output; untrusted-content envelopes                        |
+| Extension                   | Summary                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------ |
+| [`subagent`](subagent/)     | Delegates tasks to isolated `pi` child processes with custom agents, live view, and permissions. |
+| [`web-search`](web-search/) | Keyless web search and fetch with provider fallback, URL safety checks, and bounded output.      |
 
 ## Requirements
 
@@ -78,7 +78,6 @@ limits, privacy details, and optional permissions.
 - [`web-search/README.md`](web-search/README.md) — full web-search user guide
 - [`web-search/DECISIONS.md`](web-search/DECISIONS.md) — decisions and known
   limits
-- [`TODO.md`](TODO.md) — repository-wide open follow-ups
 - [`docs/README.md`](docs/README.md) — documentation index and design specs
 - [`CHANGELOG.md`](CHANGELOG.md) — notable user-visible changes
 - [`SECURITY.md`](SECURITY.md) — vulnerability reporting and security model

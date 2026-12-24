@@ -301,9 +301,8 @@ instructions.** Both tool descriptions and prompt guidelines say so. Textual
 the envelope. Programmatic callers must treat those values as data, never
 instructions.
 
-The nonce is 16 lowercase hex characters from `node:crypto` `randomBytes(8)`,
-generated fresh for each call and placed on both tags (`kind` is `"search"` or
-`"fetch"`). Attacker-controlled text cannot forge the closing tag because it
+The nonce is fresh for each call and placed on both tags (`kind` is `"search"`
+or `"fetch"`). Attacker-controlled text cannot forge the closing tag because it
 does not know the nonce. The tools also declare `readOnlyHint: true` and
 `openWorldHint: true`, which permission extensions may use.
 
@@ -315,10 +314,8 @@ enclosed text as data. In particular, there is a known Exa-format limitation:
 > text is indistinguishable from a provider separator and can start a forged
 > block. The parser defends by reading `Title:`/`URL:` only from before the
 > first `Highlights:` line in each block, but a forged block can still appear as
-> a result. This is pinned by `test/parse.test.ts` →
-> `parseExaBlocks cannot distinguish an injected separator (known limitation)`.
-> It is a known limitation, not a guarantee. Everything returned, forged or not,
-> remains inside the untrusted envelope.
+> a result. This is a known limitation, not a guarantee. Everything returned,
+> forged or not, remains inside the untrusted envelope.
 
 ## Development and tests
 

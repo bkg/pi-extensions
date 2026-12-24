@@ -21,6 +21,9 @@ only the choices that constrain future changes.
   URLs; invalid values fall back to the requested URL.
 - Non-2xx responses report their HTTP status without reading the body, so an
   oversized error response cannot mask the status.
+- Untrusted-content envelope nonces are 16 lowercase hex characters from
+  `node:crypto` `randomBytes(8)`, generated fresh per call and placed on both
+  tags.
 - Fetch URL validation covers literal local/private hosts and the IPv4/IPv6
   ranges listed in `README.md`; DNS is not resolved locally because Jina makes
   the request.
@@ -30,6 +33,7 @@ only the choices that constrain future changes.
 - Exa returns one text blob, so a `---` line inside attacker-controlled
   highlights is indistinguishable from a block separator and can start a forged
   block. Title/URL are read only before `Highlights:` in each block; all results
-  stay inside the untrusted envelope.
+  stay inside the untrusted envelope. Pinned by `test/parse.test.ts` →
+  `parseExaBlocks cannot distinguish an injected separator (known limitation)`.
 - The three keyless endpoints are unofficial/free and may rate-limit, change
   format, or disappear; fixtures and opt-in live tests make drift visible.
